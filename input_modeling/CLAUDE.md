@@ -38,9 +38,13 @@ embedding, mobile, commit messages) are in the root `CLAUDE.md`.
   `PST.marg` and tab ④ in `SST.marg`, so that a second hand-off does not lose the first); their exports read each tool's clock in the data's time
   unit (Arena's `*ToBaseTime`, Simio's hours, AnyLogic's `time(UNIT)`). Every plot card carries a row of SVG, PNG, COPY, M,
   R, and PY buttons above the plot (COPY puts the PNG on the clipboard, and is left out where the
-  browser cannot write an image there): the `Plot` builder records each mark it draws as data, files
+  browser cannot write an image there; the Q–Q and P–P plots are 484 by 470 around a square
+  410 by 410 frame, and the histogram's and the CDF's SVG, PNG, and COPY are redrawn at 470 tall
+  with that frame, `EXPORT_REDRAW`, so that either lines up beside them at one text size, while the
+  page keeps them at 460 by 330): the `Plot` builder records each mark it draws as data, files
   the result under the plot's title in `PLOT_SPECS`, and the `FIG_SCRIPTS` block writes a MATLAB,
-  R, or Python script that redraws the plot from those data. That block is a copy of
+  R, or Python script that redraws the plot from those data, its plotting area the page's shape
+  (`aspect`, the page frame's height over its width). That block is a copy of
   `output_analysis/output_analyzer/js/io/scripts.js` with the exports removed and the
   application's name changed, and so a change to the writers is made in the module first and
   copied here. The plot itself is a probe (`armProbe`): the pointer over it, or a tap on it, draws

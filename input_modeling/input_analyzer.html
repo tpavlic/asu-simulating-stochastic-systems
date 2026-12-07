@@ -11033,9 +11033,10 @@ function Plot(W, H, m) {
           if (rc.color === it.color || rc.color === it.stroke || rc.fill === it.color) { rc.label = it.label; break; }
         }
       }
-      PLOT_SPECS[title] = { name: 'input-analyzer-' + title, title: title, xLabel: xlab, yLabel: ylab,
+      /* An export redraw (see EXPORT_REDRAW) leaves the page's spec alone. */
+      if (!m.noSpec) PLOT_SPECS[title] = { name: 'input-analyzer-' + title, title: title, xLabel: xlab, yLabel: ylab,
                             xlim: [xlo, xhi], ylim: [ylo, yhi], series: recs, by: 'the Input Analyzer',
-                            frame: { W: W, H: H, l: mL, t: mT, w: pw, h: ph }, fmtX: fmtX, fmtY: fmtY,
+                            frame: { W: W, H: H, l: mL, t: mT, w: pw, h: ph }, aspect: ph / pw, fmtX: fmtX, fmtY: fmtY,
                             snap: snaps };
       return '<svg class="plot" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' +
              esc(aria || title) + '"><title>' + esc(title) + '</title>' + g.join('') + '</svg>';
@@ -13294,8 +13295,8 @@ function renderBinPanel() {
 /* Histogram with the fitted density laid over it. The bars are drawn as
    relative frequency per unit, the same units as a density, and so the two are
    directly comparable rather than merely adjacent. */
-function renderDensity() {
-  var r = pickedRow(), host = $('dens-host');
+function renderDensity(exp) {
+  var r = pickedRow(), host = exp ? exp.host : $('dens-host');
   if (!r || !ST.bins) { host.innerHTML = '<div class="plot-empty">No fit yet.</div>'; return; }
   var b = ST.bins, f = r.fit, n = b.n, i;
   var lo = b.edges[0], hi = b.edges[b.k];
@@ -13303,7 +13304,7 @@ function renderDensity() {
   var xlo = lo - pad, xhi = hi + pad;
   var discrete = f.dist.kind === 'discrete';
   var showFit = ST.showFit;
-  $('dens-hd').textContent = showFit ? 'Histogram with the fitted density' : 'Histogram';
+  if (!exp) $('dens-hd').textContent = showFit ? 'Histogram with the fitted density' : 'Histogram';
 
   /* The bars are drawn in COUNTS, which is the axis a student has met
      before and the only one that shows quantization: a bin holding three
@@ -13348,8 +13349,10 @@ function renderDensity() {
   if (!(ymax > 0)) ymax = 1;
   var yhi = ymax * 1.12;
 
-  /* The right margin holds the density axis, which only the fit needs. */
-  var P = Plot(460, 330, { l: 46, r: showFit ? 62 : 14, t: 12, b: 46 }).domain(xlo, xhi, 0, yhi);
+  /* The right margin holds the density axis, which only the fit needs.
+     An export is drawn with the Q–Q plot's frame; see EXPORT_REDRAW. */
+  var P = Plot(exp ? 518 : 460, exp ? 470 : 330,
+    { l: 46, r: showFit ? 62 : 14, t: 12, b: exp ? 48 : 46, noSpec: !!exp }).domain(xlo, xhi, 0, yhi);
   var xt = tickPair(xlo, xhi, 6);
   /* With a few outcomes, the ticks are the outcomes themselves so that
      2, 3.14, and 6.75 are labeled where their bars stand; a label too close
@@ -13950,7 +13953,11 @@ function drawQQ() {
   }
   var rc = (sxx > 0 && syy > 0) ? sxy / Math.sqrt(sxx * syy) : NaN;
 
-  var P = Plot(470, 470, { l: 62, r: 12, t: 12, b: 48 }).domain(lo, hi, lo, hi);
+  /* The frame is square, 410 by 410, and so the diagonal of these equal
+     ranges is at 45 degrees. The P–P plot and the histogram's and the CDF's
+     exports copy it at the same top and bottom; a change here belongs in
+     drawPP and EXPORT_REDRAW too. */
+  var P = Plot(484, 470, { l: 62, r: 12, t: 12, b: 48 }).domain(lo, hi, lo, hi);
   var t = tickPair(lo, hi, 6);
   P.frame().axes(t.ticks, t.ticks, t.fmt, t.fmt);
   P.seg(lo, lo, hi, hi, 'var(--fit)', 2);
@@ -13991,11 +13998,14 @@ function drawPP() {
     for (i = 0; i < n; i++) pts.push([pp[i], F(ST.s.sorted[i])]);
   }
 
-  var P = Plot(360, 360, { l: 48, r: 12, t: 12, b: 44 }).domain(0, 1, 0, 1);
+  /* The Q–Q plot's size and margins, as the two stand side by side and an
+     svg.plot is scaled to its card's width: drawn smaller, this one's text
+     came out larger than the Q–Q plot's beside it, on the page and in a report. */
+  var P = Plot(484, 470, { l: 62, r: 12, t: 12, b: 48 }).domain(0, 1, 0, 1);
   var t = tickPair(0, 1, 5);
   P.frame().axes(t.ticks, t.ticks, t.fmt, t.fmt);
   P.seg(0, 0, 1, 1, 'var(--fit)', 2);
-  P.dots(pts, 'var(--obs)', 2.4);
+  P.dots(pts, 'var(--obs)', 2.9);
   P.labels(discrete ? 'Empirical probability, share at or below x' : 'Empirical probability (i − 0.5)/n',
     'Fitted probability F(x)');
   host.innerHTML = P.svg('P–P plot: fitted probability against empirical probability',
@@ -14007,14 +14017,14 @@ function drawPP() {
     '</div>';
 }
 
-function drawCDF() {
-  var r = pickedRow(), host = $('cdf-host');
+function drawCDF(exp) {
+  var r = pickedRow(), host = exp ? exp.host : $('cdf-host');
   if (!r || !ST.s) { host.innerHTML = '<div class="plot-empty">No fit yet.</div>'; return; }
   var f = r.fit, n = ST.s.n, F = IA.fitCdf(f), i;
   var lo = ST.s.min, hi = ST.s.max, pad = (hi - lo) * 0.05 || 1;
   var xlo = lo - pad, xhi = hi + pad;
   var showFit = ST.showFit;
-  $('cdf-hd').textContent = showFit ? 'Empirical vs. fitted CDF' : 'Empirical CDF';
+  if (!exp) $('cdf-hd').textContent = showFit ? 'Empirical vs. fitted CDF' : 'Empirical CDF';
 
   /* The empirical CDF as a genuine step function: horizontal to the next
      observation and then vertical. Drawing it as a polyline through the
@@ -14036,8 +14046,10 @@ function drawCDF() {
   }
 
   /* 460 wide, as the histogram beside it is so that the two cards are one
-     height and their frames line up. */
-  var P = Plot(460, 330, { l: 52, r: 14, t: 12, b: 46 }).domain(xlo, xhi, 0, 1.02);
+     height and their frames line up. An export is drawn with the Q–Q
+     plot's frame; see EXPORT_REDRAW. */
+  var P = Plot(exp ? 476 : 460, exp ? 470 : 330,
+    { l: 52, r: 14, t: 12, b: exp ? 48 : 46, noSpec: !!exp }).domain(xlo, xhi, 0, 1.02);
   var xt = tickPair(xlo, xhi, 5), yt = tickPair(0, 1, 5);
   /* Under a discrete fit, as on the histogram, a few outcomes label the
      axis themselves and the probe snaps to each step, reading the share of
@@ -14549,6 +14561,26 @@ function armPlotDownloads() {
     if (!svg.dataset.armed) { svg.dataset.armed = '1'; armProbe(svg); }
   }
 }
+/* The histogram and the CDF stand side by side on the page at 460 by 330,
+   but a report as often sets either one beside the Q–Q plot, which is
+   470 tall around a square frame so that its diagonal is the 45-degree
+   line. At their page size, the two at one text size would be of unequal
+   heights, and so the SVG, PNG, and COPY buttons redraw them at 470 tall
+   with the Q–Q plot's frame, 410 by 410 at the same top and bottom, and
+   the three line up beside each other. The on-page plots, and the spec the scripts
+   and the probe read, keep the page size. */
+var EXPORT_REDRAW = { 'dens-host': renderDensity, 'cdf-host': drawCDF };
+function exportView(card, svg) {
+  for (var id in EXPORT_REDRAW) {
+    if (!card.querySelector('#' + id)) continue;
+    var out = { innerHTML: '' };
+    EXPORT_REDRAW[id]({ host: out });
+    var div = document.createElement('div');
+    div.innerHTML = out.innerHTML;
+    return div.querySelector('svg.plot') || svg;
+  }
+  return svg;
+}
 /* The SVG, PNG, COPY, M, R, and PY buttons above a plot. COPY is left out
    where the browser cannot put an image on the clipboard. */
 function plotToolbar(card) {
@@ -14566,15 +14598,15 @@ function plotToolbar(card) {
     });
     row.appendChild(b);
   }
-  mk('SVG', 'Download this plot as SVG', function (svg) { exportSvg(svg, plotFileName(svg, 'svg')); });
-  mk('PNG', 'Download this plot as PNG', function (svg) { exportPlot(svg, plotFileName(svg, 'png')); });
+  mk('SVG', 'Download this plot as SVG', function (svg) { exportSvg(exportView(card, svg), plotFileName(svg, 'svg')); });
+  mk('PNG', 'Download this plot as PNG', function (svg) { exportPlot(exportView(card, svg), plotFileName(svg, 'png')); });
   if (canCopyImage()) {
     /* The status shows under the buttons, over the plot (see .fig-status). */
     var status = document.createElement('span');
     status.className = 'fig-status';
     status.setAttribute('role', 'status');
     row.insertBefore(status, row.firstChild);
-    mk('COPY', 'Copy this plot to the clipboard as a PNG image', function (svg) { copyPlot(svg, status); });
+    mk('COPY', 'Copy this plot to the clipboard as a PNG image', function (svg) { copyPlot(exportView(card, svg), status); });
   }
   var W = FIG_SCRIPTS.SCRIPT_WRITERS;
   Object.keys(W).forEach(function (ext) {
@@ -14776,6 +14808,11 @@ function normalizeSpec(spec) {
   out.name = sanitizeName(spec.name);
   out.file = kebabName(spec.name);
   out.by = spec.by || 'the Input Analyzer';
+  // A strip drawn across a page column can be a seventh as tall as it is
+  // wide, too short to read as a figure of its own, and so the shape is
+  // kept between 0.4 and 2.
+  out.aspect = Number.isFinite(spec.aspect) && spec.aspect > 0
+    ? Number(Math.min(2, Math.max(0.4, spec.aspect)).toFixed(3)) : null;
   out.series = Array.isArray(spec.series) ? spec.series.filter(r => r && SERIES_KINDS.has(r.kind)) : [];
   if (!isLim(out.xlim)) out.xlim = autoLim(out.series, 'x');
   if (!isLim(out.ylim)) out.ylim = autoLim(out.series, 'y');
@@ -14788,6 +14825,8 @@ function normalizeSpec(spec) {
   }
   return out;
 }
+
+function clampRound(v, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(v))); }
 
 function isLim(l) { return Array.isArray(l) && l.length === 2 && Number.isFinite(l[0]) && Number.isFinite(l[1]) && l[1] > l[0]; }
 
@@ -14825,8 +14864,11 @@ function matlabScript(spec) {
   L.push('% Written by ' + plain(s.by) + '. The data are embedded below, and so this');
   L.push('% script stands alone; edit the plotting calls to restyle the figure.');
   L.push('');
+  if (s.aspect) L.push('aspect = ' + s.aspect + ";  % the plotting area's height over its width, as on the page");
   L.push("fig = figure('Color', 'w');");
+  if (s.aspect) L.push('fig.Position(3:4) = [640, ' + clampRound(500 * s.aspect + 130, 300, 760) + '];');
   L.push("ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');");
+  if (s.aspect) L.push('pbaspect(ax, [1 aspect 1]);');
   if (s.xlim) L.push('xlim(ax, ' + mVec(s.xlim) + ');');
   if (s.ylim) L.push('ylim(ax, ' + mVec(s.ylim) + ');');
   L.push('');
@@ -14946,6 +14988,12 @@ function rScript(spec) {
   // A categorical axis gets a margin wide enough for its labels.
   if (s.yTicks) L.push('par(mar = c(4.5, ' + (4.5 + 0.45 * Math.max(0, ...s.yTicks.labels.map(l => plain(l).length))).toFixed(1) + ', 3.5, 1))');
   else L.push('par(mar = c(4.5, 4.5, 3.5, 1))');
+  // The largest plotting area of the page's shape that the device holds.
+  if (s.aspect) {
+    L.push('aspect <- ' + s.aspect + "  # the plotting area's height over its width, as on the page");
+    L.push('pin <- par("pin")');
+    L.push('par(pin = if (pin[2] / pin[1] > aspect) c(pin[1], pin[1] * aspect) else c(pin[2] / aspect, pin[2]))');
+  }
   L.push('plot(NA, xlim = ' + rVec(s.xlim) + ', ylim = ' + rVec(s.ylim) +
     ', xlab = ' + rStr(s.xLabel) + ', ylab = ' + rStr(s.yLabel) + ', main = ' + rStr(s.title) +
     (s.xTicks ? ', xaxt = "n"' : '') + (s.yTicks ? ', yaxt = "n"' : '') + ', las = 1)');
@@ -15011,7 +15059,8 @@ function rScript(spec) {
     L.push('       pch = c(' + leg.pch.join(', ') + '), lty = c(' + leg.lty.join(', ') + '), lwd = c(' + leg.lwd.join(', ') + '),');
     L.push('       fill = c(' + leg.fill.join(', ') + '), border = NA, bty = "n", pt.bg = "white")');
   }
-  L.push('# dev.copy(pdf, ' + rStr(s.file + '.pdf') + '); dev.off()');
+  // The copy takes the device's own size, which holds the plotting area set above.
+  L.push('# dev.copy(pdf, ' + rStr(s.file + '.pdf') + ', width = dev.size()[1], height = dev.size()[2]); dev.off()');
   return L.join('\n') + '\n';
 }
 
@@ -15038,7 +15087,11 @@ function pythonScript(spec) {
   L.push('import matplotlib.pyplot as plt');
   if (s.series.some(r => r.kind === 'rects')) L.push('from matplotlib.patches import Rectangle');
   L.push('');
-  L.push('fig, ax = plt.subplots(figsize=(8, 4.5))');
+  if (s.aspect) {
+    L.push('aspect = ' + s.aspect + "  # the plotting area's height over its width, as on the page");
+    L.push('fig, ax = plt.subplots(figsize=(8, ' + (clampRound(10 * (6.6 * s.aspect + 1.4), 30, 95) / 10) + '))');
+    L.push('ax.set_box_aspect(aspect)');
+  } else L.push('fig, ax = plt.subplots(figsize=(8, 4.5))');
   L.push('ax.grid(True, color="0.85", linewidth=0.8)');
   L.push('ax.set_axisbelow(True)');
   L.push('');
