@@ -97,3 +97,48 @@ test('the Python script runs under matplotlib', { skip: !has('python3') && 'pyth
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(join(dir, 'fig.png')) && statSync(join(dir, 'fig.png')).size > 500, 'matplotlib drew a page');
 });
+
+// A spec's aspect, the plotting area's height over its width on the page,
+// becomes a variable in each script that sets the drawn area's shape.
+const shaped = a => Object.assign({}, spec, { aspect: a });
+
+test('a spec with an aspect gets a variable that shapes the plotting area', () => {
+  assert.equal(normalizeSpec(shaped(410 / 396)).aspect, 1.035);
+  for (const bad of [0, -1, NaN, Infinity, undefined]) assert.equal(normalizeSpec(shaped(bad)).aspect, null);
+  // A page's strip figure is held to a shape that reads on its own.
+  assert.equal(normalizeSpec(shaped(116 / 940)).aspect, 0.4);
+  assert.equal(normalizeSpec(shaped(5)).aspect, 2);
+  assert.ok(matlabScript(shaped(1)).includes('pbaspect(ax, [1 aspect 1]);'));
+  assert.ok(rScript(shaped(1)).includes('aspect <- 1 '));
+  assert.ok(pythonScript(shaped(1)).includes('ax.set_box_aspect(aspect)'));
+  // Without one, the figure is the fixed size it always was.
+  assert.ok(!/aspect/.test(matlabScript(spec) + rScript(spec) + pythonScript(spec)));
+  assert.ok(pythonScript(spec).includes('figsize=(8, 4.5)'));
+});
+
+test('R draws the plotting area at the spec\'s aspect, and its save hint works',
+  { skip: !has('Rscript') && 'Rscript is not installed' }, () => {
+  for (const a of [1, 0.5]) {
+    const f = join(dir, 'shaped.R'), pdf = 'queue-days-estimates-histogram.pdf';
+    writeFileSync(f, rScript(shaped(a)).replace(/^# (dev\.copy\(.*)$/m,
+      'pin <- par("pin"); cat(sprintf("ratio %.4f\\n", pin[2] / pin[1]))\n$1'));
+    const r = spawnSync('Rscript', ['--vanilla', f], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(Math.abs(Number(/ratio (\S+)/.exec(r.stdout)[1]) - a) < 1e-3, r.stdout);
+    assert.ok(existsSync(join(dir, pdf)) && statSync(join(dir, pdf)).size > 500, 'dev.copy wrote the PDF');
+  }
+});
+
+test('matplotlib draws the plotting area at the spec\'s aspect',
+  { skip: !has('python3') && 'python3 is not installed' }, () => {
+  const probe = spawnSync('python3', ['-c', 'import matplotlib, numpy'], { encoding: 'utf8' });
+  if (probe.status !== 0) return;
+  for (const a of [1, 0.5]) {
+    const f = join(dir, 'shaped.py');
+    writeFileSync(f, pythonScript(shaped(a)).replace('plt.show()',
+      'fig.canvas.draw()\nbb = ax.get_window_extent()\nprint("ratio %.4f" % (bb.height / bb.width))'));
+    const r = spawnSync('python3', [f], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { MPLBACKEND: 'Agg' }) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(Math.abs(Number(/ratio (\S+)/.exec(r.stdout)[1]) - a) < 1e-3, r.stdout);
+  }
+});

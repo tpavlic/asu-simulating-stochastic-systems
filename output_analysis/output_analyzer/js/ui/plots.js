@@ -2019,7 +2019,9 @@ export function figureSpec(fig, name) {
     xlim, ylim,
     xTicks: cats && cats.axis === 'x' ? { at: cats.at.slice(), labels: cats.labels.slice() } : null,
     yTicks: cats && cats.axis === 'y' ? { at: cats.at.slice(), labels: cats.labels.slice() } : null,
-    series: fig.series.slice()
+    series: fig.series.slice(),
+    // The plotting area's shape as drawn, which the scripts keep.
+    aspect: fig.iw > 0 && fig.ih > 0 ? fig.ih / fig.iw : null
   };
 }
 

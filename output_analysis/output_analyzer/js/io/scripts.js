@@ -19,7 +19,10 @@
 //   { kind: 'rects',    x0, y0, x1, y1, label?, color }
 //   { kind: 'text',     x, y, text, color, anchor?: 'start'|'middle'|'end' }
 // `color` is a CSS hex color. A record with a label appears in the legend.
-// `by` names the application in the scripts' header comment.
+// `by` names the application in the scripts' header comment. `aspect`, when
+// given, is the plotting area's height over its width as the page drew it,
+// and each script keeps that shape, held between 0.4 and 2, in a variable a
+// reader can change; a spec without one gets an 8 by 4.5 figure.
 
 const WRAP = 92;
 
@@ -91,6 +94,11 @@ export function normalizeSpec(spec) {
   out.name = sanitizeName(spec.name);
   out.file = kebabName(spec.name);
   out.by = spec.by || 'the Output Analyzer';
+  // A strip drawn across a page column can be a seventh as tall as it is
+  // wide, too short to read as a figure of its own, and so the shape is
+  // kept between 0.4 and 2.
+  out.aspect = Number.isFinite(spec.aspect) && spec.aspect > 0
+    ? Number(Math.min(2, Math.max(0.4, spec.aspect)).toFixed(3)) : null;
   out.series = Array.isArray(spec.series) ? spec.series.filter(r => r && SERIES_KINDS.has(r.kind)) : [];
   if (!isLim(out.xlim)) out.xlim = autoLim(out.series, 'x');
   if (!isLim(out.ylim)) out.ylim = autoLim(out.series, 'y');
@@ -103,6 +111,8 @@ export function normalizeSpec(spec) {
   }
   return out;
 }
+
+function clampRound(v, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(v))); }
 
 function isLim(l) { return Array.isArray(l) && l.length === 2 && Number.isFinite(l[0]) && Number.isFinite(l[1]) && l[1] > l[0]; }
 
@@ -140,8 +150,11 @@ export function matlabScript(spec) {
   L.push('% Written by ' + plain(s.by) + '. The data are embedded below, and so this');
   L.push('% script stands alone; edit the plotting calls to restyle the figure.');
   L.push('');
+  if (s.aspect) L.push('aspect = ' + s.aspect + ";  % the plotting area's height over its width, as on the page");
   L.push("fig = figure('Color', 'w');");
+  if (s.aspect) L.push('fig.Position(3:4) = [640, ' + clampRound(500 * s.aspect + 130, 300, 760) + '];');
   L.push("ax = axes(fig); hold(ax, 'on'); box(ax, 'on'); grid(ax, 'on');");
+  if (s.aspect) L.push('pbaspect(ax, [1 aspect 1]);');
   if (s.xlim) L.push('xlim(ax, ' + mVec(s.xlim) + ');');
   if (s.ylim) L.push('ylim(ax, ' + mVec(s.ylim) + ');');
   L.push('');
@@ -261,6 +274,12 @@ export function rScript(spec) {
   // A categorical axis gets a margin wide enough for its labels.
   if (s.yTicks) L.push('par(mar = c(4.5, ' + (4.5 + 0.45 * Math.max(0, ...s.yTicks.labels.map(l => plain(l).length))).toFixed(1) + ', 3.5, 1))');
   else L.push('par(mar = c(4.5, 4.5, 3.5, 1))');
+  // The largest plotting area of the page's shape that the device holds.
+  if (s.aspect) {
+    L.push('aspect <- ' + s.aspect + "  # the plotting area's height over its width, as on the page");
+    L.push('pin <- par("pin")');
+    L.push('par(pin = if (pin[2] / pin[1] > aspect) c(pin[1], pin[1] * aspect) else c(pin[2] / aspect, pin[2]))');
+  }
   L.push('plot(NA, xlim = ' + rVec(s.xlim) + ', ylim = ' + rVec(s.ylim) +
     ', xlab = ' + rStr(s.xLabel) + ', ylab = ' + rStr(s.yLabel) + ', main = ' + rStr(s.title) +
     (s.xTicks ? ', xaxt = "n"' : '') + (s.yTicks ? ', yaxt = "n"' : '') + ', las = 1)');
@@ -326,7 +345,8 @@ export function rScript(spec) {
     L.push('       pch = c(' + leg.pch.join(', ') + '), lty = c(' + leg.lty.join(', ') + '), lwd = c(' + leg.lwd.join(', ') + '),');
     L.push('       fill = c(' + leg.fill.join(', ') + '), border = NA, bty = "n", pt.bg = "white")');
   }
-  L.push('# dev.copy(pdf, ' + rStr(s.file + '.pdf') + '); dev.off()');
+  // The copy takes the device's own size, which holds the plotting area set above.
+  L.push('# dev.copy(pdf, ' + rStr(s.file + '.pdf') + ', width = dev.size()[1], height = dev.size()[2]); dev.off()');
   return L.join('\n') + '\n';
 }
 
@@ -353,7 +373,11 @@ export function pythonScript(spec) {
   L.push('import matplotlib.pyplot as plt');
   if (s.series.some(r => r.kind === 'rects')) L.push('from matplotlib.patches import Rectangle');
   L.push('');
-  L.push('fig, ax = plt.subplots(figsize=(8, 4.5))');
+  if (s.aspect) {
+    L.push('aspect = ' + s.aspect + "  # the plotting area's height over its width, as on the page");
+    L.push('fig, ax = plt.subplots(figsize=(8, ' + (clampRound(10 * (6.6 * s.aspect + 1.4), 30, 95) / 10) + '))');
+    L.push('ax.set_box_aspect(aspect)');
+  } else L.push('fig, ax = plt.subplots(figsize=(8, 4.5))');
   L.push('ax.grid(True, color="0.85", linewidth=0.8)');
   L.push('ax.set_axisbelow(True)');
   L.push('');

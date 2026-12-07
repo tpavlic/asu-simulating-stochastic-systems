@@ -317,7 +317,8 @@ mobile, commit messages) are in the root `CLAUDE.md`.
   the benchmark, ε) is kept per transform as well as per dataset. Every figure carries six buttons: SVG, PNG, COPY (the PNG, at two to three times its
   on-screen size, put on the clipboard, and left out where the browser cannot write an image
   there), and M, R, and PY, the last three being scripts (MATLAB, base-graphics R, matplotlib Python) that redraw the figure from the data
-  embedded in them; the images and the R and Python scripts share one hyphenated file name, and the
+  embedded in them, with a plotting area of the figure's shape on the page (`aspect` in
+  `figureSpec`), held between 0.4 and 2 so that a strip across the page column still reads; the images and the R and Python scripts share one hyphenated file name, and the
   MATLAB script takes the underscored identifier its language requires. The legend is HTML beside
   the figure on the page, and so the SVG, PNG, and COPY images draw it again as a strip under the
   plot (`legendStrip` in `js/ui/plots.js`), which needs the figure passed to
