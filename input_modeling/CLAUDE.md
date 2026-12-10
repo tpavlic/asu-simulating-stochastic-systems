@@ -160,11 +160,27 @@ embedding, mobile, commit messages) are in the root `CLAUDE.md`.
      shift search at γ = 0 when no value is negative; a fit stopped there is `floorBound`, the unshifted model, with the shift not counted
      in k. It also holds the minimum of a family that has one (`minParam`: the triangular, PERT,
      beta, and Johnson S_B) at or above 0 (`floorMinFit`, `floorParam`, counted nowhere). `cut0`
-     is item 11. `start1`
-     ("Smallest possible value is 1", off by default) fits the families in `START1_KEYS` to x − 1
-     and stores `shift: 1, start1: true`; `expressions` adds "1 +" to every tool's line (the
-     geometric becomes AnyLogic's and SciPy's trials count), and the snippets subtract 1 from the
-     data right after reading it. A shift that converges onto the minimum is reported as the
+     is item 11. `start`
+     ("Smallest possible value", a whole number, 0 by default; `startOf` reads it and treats
+     anything else as 0) fits the families in `START_KEYS` to x − s and stores `shift: s, start: s`,
+     not counted in k; a value below s is refused with a reason. `expressions` adds "s +" to every
+     tool's line and `loc=s` to SciPy's (the geometric's AnyLogic and SciPy lines, which count
+     trials from 1, add s − 1, nothing at s = 1), and the snippets subtract s from the data right
+     after reading it and add it back before their figures, which therefore show the values as
+     recorded. A typed start is held as known. "Estimate the start from the data" (`startEst`,
+     `#startest-chk`) estimates it instead: `startSearch` walks whole numbers from the minimum down
+     to 0 and keeps the best log-likelihood, stopping `START_DROP` (10) below the best; the fit
+     carries `startEst: true`, k counts the start (the chi-square df does not, as for every
+     shift), and the bootstrap repeats the search in each resample through `fit.opts`. The
+     minimum would be the obvious estimator, and it is the search's answer for the geometric, but
+     for a correct 4 + Poisson(6) at n = 15 taking the minimum rejected 10.5% (K–S, 200 trials)
+     where the search rejected 3.5%; the search can land far below the minimum (1 against a
+     minimum of 6), which the fit card points out. The snippets write the same search as
+     `start_of` (a local function at the end of the MATLAB script), print the start beside the
+     page's, add 1 to K, and repeat the search in each resample. Section 16c runs the R and Python
+     snippets and, with `IA_MATLAB=1`, the MATLAB ones. The MATLAB geometric snippet is its own
+     (`fitdist` has no geometric): p = 1/(1 + mean), `geopdf`, and `kstest` against a two-column
+     CDF table. A shift that converges onto the minimum is reported as the
      minimum exactly when the family can take a value of 0 there (the exponential). The fit card
      notes any continuous model that puts 0.01% or more of its draws below zero when no value is
      negative (`belowZeroNote`). A frequency table numbered by row can start at 1 (`ST.freq.out`

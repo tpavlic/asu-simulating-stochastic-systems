@@ -1953,13 +1953,15 @@ section('16b. data recorded to a step');
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   16c. KEEPING A MODEL AT OR ABOVE ZERO, AND COUNTS THAT START AT 1
+   16c. KEEPING A MODEL AT OR ABOVE ZERO, AND COUNTS WITH A FIXED START
 
    floor0 holds a shift at 0 or above when no value is negative; a shift
    that converges onto the minimum is reported as the minimum itself; and
-   start1 fits a count family to x - 1 and adds the 1 back in every export.
+   a start s fits a count family to x - s and adds s back in every export,
+   and an estimated start is searched for, counted, and searched again in
+   every bootstrap resample.
    ══════════════════════════════════════════════════════════════════════ */
-section('16c. the floor at zero, the exact minimum, and counts from 1');
+section('16c. the floor at zero, the exact minimum, and counts from a start');
 {
   const LN = IA.DISTS.lognormal, GA = IA.DISTS.gamma, EX = IA.DISTS.expo, PO = IA.DISTS.poisson;
   const u = IA.MRG32k3a(16300);
@@ -1999,20 +2001,20 @@ section('16c. the floor at zero, the exact minimum, and counts from 1');
 
   /* Counts that start at 1: batch sizes 1 + Poisson(2.5). */
   const bx = Array.from({ length: 400 }, () => 1 + PO.sample(u, [2.5]));
-  const bf = IA.fitDist(PO, bx, false, false, null, null, false, { start1: true });
+  const bf = IA.fitDist(PO, bx, false, false, null, null, false, { start: 1 });
   const mean = bx.reduce((a, b) => a + b, 0) / bx.length;
   close(bf.p[0], mean - 1, 1e-12, 'counted from 1, the Poisson mean is the mean of x - 1');
-  ok(bf.shift === 1 && bf.start1 && bf.k === 1, 'its start is 1 and is not counted as a parameter');
+  ok(bf.shift === 1 && bf.start === 1 && bf.k === 1, 'its start is 1 and is not counted as a parameter');
   ok(bf.ll > IA.fitDist(PO, bx, false, false).ll, 'and it fits these batch sizes better than a count from 0');
   ok(IA.fitCdf(bf)(0.5) === 0 && IA.fitAtom(bf)(1) > 0, 'the model puts nothing at 0 and something at 1');
-  const bad = IA.fitDist(PO, [0, 1, 2, 3], false, false, null, null, false, { start1: true });
+  const bad = IA.fitDist(PO, [0, 1, 2, 3], false, false, null, null, false, { start: 1 });
   ok(!bad.ok && /1 or more/.test(bad.msg), 'a 0 in the data is refused with a reason');
-  const ce = IA.fitDist(IA.DISTS.discreteUniform, bx, false, false, null, null, false, { start1: true });
-  ok(ce.ok && !ce.start1, 'the discrete uniform takes its own ends and ignores the option');
+  const ce = IA.fitDist(IA.DISTS.discreteUniform, bx, false, false, null, null, false, { start: 1 });
+  ok(ce.ok && !ce.start, 'the discrete uniform takes its own ends and ignores the option');
   const e1 = IA.expressions(bf);
   ok(e1.arena === '1 + POIS(' + IA.num(bf.p[0]) + ')' && e1.r.startsWith('1 + rpois(') &&
      e1.python === 'stats.poisson(mu=' + IA.num(bf.p[0]) + ', loc=1)', 'every export adds the 1', JSON.stringify(e1));
-  const g1 = IA.expressions(IA.fitDist(IA.DISTS.geometric, bx, false, false, null, null, false, { start1: true }));
+  const g1 = IA.expressions(IA.fitDist(IA.DISTS.geometric, bx, false, false, null, null, false, { start: 1 }));
   ok(/^geometric\([^)]*\)$/.test(g1.anylogic) && /^stats\.geom\(p=[^,]*\)$/.test(g1.python) && g1.arena.startsWith('1 + AINT('),
      'a geometric counted from 1 is the trials count AnyLogic and SciPy draw directly', JSON.stringify(g1));
   const sc = IA.reproScripts(bf, bx, 1, 99);
@@ -2023,12 +2025,183 @@ section('16c. the floor at zero, the exact minimum, and counts from 1');
     for (let rep = 0; rep < 100; rep++) {
       const ur = IA.MRG32k3a(16400 + rep);
       const y = Array.from({ length: 150 }, () => 1 + PO.sample(ur, [2.5])).sort((a, b) => a - b);
-      const fy = IA.fitDist(PO, y, false, false, null, null, false, { start1: true }), Fy = IA.fitCdf(fy);
+      const fy = IA.fitDist(PO, y, false, false, null, null, false, { start: 1 }), Fy = IA.fitCdf(fy);
       const run = IA.bootstrapRun(fy, 150, 199, 16500 + rep, false, IA.ksStat(y, Fy, IA.fitAtom(fy)).D, IA.adStat(y, Fy));
       run.step(199);
       if (run.result().pD < 0.05) rej++;
     }
     ok(rej <= 12, `a correct count from 1 is rejected by its bootstrap ${rej} times in 100 (nominal 5)`);
+  }
+
+  /* Any whole-number start: team bookings of 4 + geometric(0.378). */
+  const GE = IA.DISTS.geometric, NB = IA.DISTS.negBinomial, BI = IA.DISTS.binomial;
+  const tx = Array.from({ length: 400 }, () => 4 + GE.sample(u, [0.378]));
+  const tf = IA.fitDist(GE, tx, false, false, null, null, false, { start: 4 });
+  const tmean = tx.reduce((a, b) => a + b, 0) / tx.length;
+  close(tf.p[0], 1 / (1 + tmean - 4), 1e-12, 'counted from 4, the geometric p is 1 / (1 + mean of x - 4)');
+  ok(tf.shift === 4 && tf.start === 4 && tf.k === 1, 'its start is 4 and is not counted as a parameter');
+  close(IA.fitMean(tf), tmean, 1e-9, 'and the model mean is the data mean');
+  ok(IA.fitCdf(tf)(3.5) === 0 && IA.fitAtom(tf)(4) > 0 && IA.fitAtom(tf)(3) === 0,
+     'the model puts nothing below 4 and something at 4');
+  ok(IA.fitQuantile(tf)(0.01) === 4, 'its quantiles are the recorded values, starting at 4');
+  const t3 = IA.fitDist(GE, [3, 4, 5, 6], false, false, null, null, false, { start: 4 });
+  ok(!t3.ok && /at 4 needs every value to be 4 or more/.test(t3.msg), 'a 3 in the data is refused with a reason', t3.msg);
+  const t0 = IA.fitDist(PO, bx, false, false, null, null, false, { start: 0 }), tp = IA.fitDist(PO, bx, false, false);
+  ok(t0.ok && !t0.start && !t0.shift && t0.ll === tp.ll, 'a start of 0 is the plain fit');
+  const th = IA.fitDist(PO, bx, false, false, null, null, false, { start: 1.5 });
+  ok(th.ok && !th.start && th.ll === tp.ll, 'a start that is not a whole number is ignored');
+  const pe = 1 - tf.p[0];
+  const et = IA.expressions(tf);
+  ok(et.arena === '4 + AINT( LN(UNIF(0,1)) / LN(' + IA.num(pe) + ') )' &&
+     et.simio === '4 + Random.Geometric(' + IA.num(tf.p[0]) + ')' &&
+     et.anylogic === '3 + geometric(' + IA.num(tf.p[0]) + ')' &&
+     et.r === '4 + rgeom(n, prob = ' + IA.num(tf.p[0]) + ')' &&
+     et.matlab === '4 + geornd(' + IA.num(tf.p[0]) + ', n, 1)' &&
+     et.python === 'stats.geom(p=' + IA.num(tf.p[0]) + ', loc=3)',
+     'every tool adds 4, and AnyLogic and SciPy, which count trials from 1, add 3', JSON.stringify(et));
+  ok(/starts at 4, and so 4 is added/.test(et.notes.arena) && /3 is added to start the count at 4/.test(et.notes.anylogic),
+     'and each note says so');
+  const tpo = IA.fitDist(PO, tx, false, false, null, null, false, { start: 4 });
+  const tnb = IA.fitDist(NB, tx, false, false, null, null, false, { start: 4 });
+  /* Team sizes of 4 + binomial(6, 0.5), and so they end at 10. */
+  const bnx = Array.from({ length: 400 }, () => 4 + BI.sample(u, [6, 0.5]));
+  const tbi = IA.fitDist(BI, bnx, false, false, null, null, false, { start: 4 });
+  ok(tpo.ok && tnb.ok && tbi.ok && tpo.start === 4 && tnb.start === 4 && tbi.start === 4 &&
+     IA.fitCdf(tpo)(3.5) === 0 && IA.fitCdf(tnb)(3.5) === 0 && IA.fitCdf(tbi)(3.5) === 0 &&
+     IA.fitAtom(tbi)(4 + tbi.p[0]) > 0 && IA.fitAtom(tbi)(5 + tbi.p[0]) === 0,
+     'the Poisson, negative binomial, and binomial all start at 4, and the binomial ends at 4 + n');
+  const ep = IA.expressions(tpo), en = IA.expressions(tnb), eb = IA.expressions(tbi);
+  ok(ep.python === 'stats.poisson(mu=' + IA.num(tpo.p[0]) + ', loc=4)' && en.python.endsWith(', loc=4)') &&
+     eb.python.endsWith(', loc=4)') && ep.arena === '4 + POIS(' + IA.num(tpo.p[0]) + ')' &&
+     en.anylogic.startsWith('4 + negativeBinomial(') && eb.anylogic.startsWith('4 + binomial('),
+     'their lines add 4 too', JSON.stringify([ep.python, en.python, eb.python, en.anylogic, eb.anylogic]));
+  /* The lines draw what the model says: 200000 draws in R and Python. */
+  for (const [what, f] of [['geometric', tf], ['negative binomial', tnb]]) {
+    const ex = IA.expressions(f), A = IA.fitAtom(f), ks = [4, 5, 6, 7];
+    for (const [lang, cmd, args, ext, code] of [
+      ['R', 'Rscript', ['--vanilla'], 'R', 'set.seed(1); n <- 200000\nx <- ' + ex.r + '\ncat(min(x), ' + ks.map(k => 'mean(x == ' + k + ')').join(', ') + ')\n'],
+      ['Python', 'python3', ['-I'], 'py', 'import numpy as np\nfrom scipy import stats\nnp.random.seed(1); n = 200000\nx = ' + ex.python +
+        '.rvs(size=n)\nprint(np.min(x), ' + ks.map(k => 'np.mean(x == ' + k + ')').join(', ') + ')\n']]) {
+      const res = runScript(cmd, args, code, ext);
+      if (!res) { console.log(`  (skipped: ${lang} is not installed)`); continue; }
+      const v = res.out.trim().split(/\s+/).map(Number);
+      const err = v.length === 5 ? Math.max(...ks.map((k, i) => Math.abs(v[i + 1] - A(k)) / Math.sqrt(A(k) * (1 - A(k)) / 200000))) : NaN;
+      ok(res.status === 0 && v[0] === 4 && err < 4.5,
+         `${lang}'s line for the ${what} from 4: smallest draw ${v[0]}, P(4..7) within ${err.toFixed(2)} standard errors`,
+         res.out.slice(-300));
+    }
+  }
+  /* The snippets refit x - 4 and draw their figures on the recorded values. */
+  /* 200 values, few enough for the snippets to write them inline. */
+  for (const [what, f, d] of [['geometric', tf, tx], ['Poisson', tpo, tx], ['binomial', tbi, bnx]]) {
+    const sx = d.slice(0, 200), sc = IA.reproScripts(f, sx, 1, 99);
+    ok(sc.r.includes('x <- x - 4') && sc.r.includes('x <- x + 4') && /\(k - 4, /.test(sc.r) &&
+       sc.python.includes('x = x - 4') && sc.python.includes('x = x + 4') && sc.python.includes('f.pmf(kk - 4)') &&
+       sc.matlab.includes('x = x - 4;') && !sc.r.includes('location shift'),
+       `the ${what} snippets refit x - 4 and plot the recorded values`);
+    if (what === 'Poisson')
+      ok(sc.matlab.includes('x = x + 4;') && sc.matlab.includes('pdf(pd, kk - 4)'), 'and so does the Poisson MATLAB snippet');
+    for (const [lang, cmd, args, ext, code] of [
+      ['R', 'Rscript', ['--vanilla'], 'R', 'pdf(NULL)\n' + sc.r + '\ncat("\\nMINX", min(x), "\\n")\n'],
+      ['Python', 'python3', ['-I'], 'py', 'import matplotlib\nmatplotlib.use("Agg")\n' + sc.python.replace('plt.show()', '') +
+        '\nprint("MINX", x.min())\n']]) {
+      const res = runScript(cmd, args, code, ext);
+      if (!res) { console.log(`  (skipped: ${lang} is not installed)`); continue; }
+      const m = /MINX\s+([\d.]+)/.exec(res.out);
+      ok(res.status === 0 && m && Number(m[1]) === Math.min(...sx),
+         `${lang}'s ${what} snippet runs and ends on the recorded values (smallest ${m ? m[1] : '?'})`,
+         res.out.slice(-400));
+    }
+  }
+  {
+    let rej = 0;
+    for (let rep = 0; rep < 60; rep++) {
+      const ur = IA.MRG32k3a(16600 + rep);
+      const y = Array.from({ length: 150 }, () => 4 + GE.sample(ur, [0.378])).sort((a, b) => a - b);
+      const fy = IA.fitDist(GE, y, false, false, null, null, false, { start: 4 }), Fy = IA.fitCdf(fy);
+      const run = IA.bootstrapRun(fy, 150, 199, 16700 + rep, false, IA.ksStat(y, Fy, IA.fitAtom(fy)).D, IA.adStat(y, Fy));
+      run.step(199);
+      if (run.result().pD < 0.05) rej++;
+    }
+    ok(rej <= 8, `a correct geometric from 4 is rejected by its bootstrap ${rej} times in 60 (nominal 3)`);
+  }
+
+  /* An estimated start: the whole number from the smallest value down to 0
+     whose fit is best, counted in k, and searched again in every resample. */
+  const est = { startEst: true };
+  const brute = (dist, x) => {   /* every start from 0 to the minimum, no early stop */
+    let best = null;
+    for (let s = 0; s <= Math.min(...x); s++) {
+      const f = s ? IA.fitDist(dist, x, false, false, null, null, false, { start: s }) : IA.fitDist(dist, x, false, false);
+      if (f.ok && (!best || f.ll > best.ll)) best = f;
+    }
+    return best;
+  };
+  const ge = IA.fitDist(GE, tx, false, false, null, null, false, est);
+  ok(ge.ok && ge.startEst && ge.start === Math.min(...tx) && ge.k === 2 && ge.ll === tf.ll,
+     `estimated, the geometric's start is the smallest value, ${ge.start}, and it counts in k (${ge.k})`);
+  let lowx = null, lowf = null;
+  for (let t = 0; t < 200 && !lowf; t++) {
+    const uu = IA.MRG32k3a(900 + t), y = Array.from({ length: 15 }, () => 4 + PO.sample(uu, [6]));
+    const f = IA.fitDist(PO, y, false, false, null, null, false, est);
+    if (f.ok && f.start < Math.min(...y) - 1) { lowx = y; lowf = f; }
+  }
+  const bb = lowx && brute(PO, lowx);
+  ok(lowf && bb && lowf.start === bb.start && Math.abs(lowf.ll - bb.ll) < 1e-9 && lowf.k === 2,
+     `a Poisson's estimated start can sit below the smallest value (${lowf && lowf.start} against ${lowx && Math.min(...lowx)}), ` +
+     'and it is the best of every start from 0 up');
+  for (const [what, dist, x] of [['negative binomial', NB, tx], ['binomial', BI, bnx], ['Poisson', PO, tx]]) {
+    const f = IA.fitDist(dist, x, false, false, null, null, false, est), b = brute(dist, x);
+    ok(f.ok && f.start === b.start && Math.abs(f.ll - b.ll) < 1e-9 && f.k === b.k + 1,
+       `the ${what}'s search finds the best start (${f.start}) and counts it`);
+  }
+  const z0 = IA.fitDist(PO, bx.map(v => v - 1), false, false, null, null, false, est);
+  ok(z0.ok && z0.startEst && z0.start === 0 && z0.k === 2 && z0.ll === IA.fitDist(PO, bx.map(v => v - 1), false, false).ll,
+     'with a 0 among the values, the estimated start is 0, and it still counts');
+  const du = IA.fitDist(IA.DISTS.discreteUniform, tx, false, false, null, null, false, est);
+  ok(du.ok && !du.startEst && du.k === 2, 'the discrete uniform takes its own ends and ignores the option');
+  ok(IA.expressions(ge).arena === et.arena, 'an estimated start writes the same tool lines as a typed one');
+  {
+    let rej = 0;
+    for (let rep = 0; rep < 100; rep++) {
+      const ur = IA.MRG32k3a(17000 + rep);
+      const y = Array.from({ length: 15 }, () => 4 + PO.sample(ur, [6])).sort((a, b) => a - b);
+      const fy = IA.fitDist(PO, y, false, false, null, null, false, est), Fy = IA.fitCdf(fy);
+      const run = IA.bootstrapRun(fy, 15, 199, 18000 + rep, false, IA.ksStat(y, Fy, IA.fitAtom(fy)).D, IA.adStat(y, Fy));
+      run.step(199);
+      if (run.result().pD < 0.05) rej++;
+    }
+    ok(rej <= 10, `a correct Poisson from 4 with its start estimated (n = 15, mean 6) is rejected by its bootstrap ` +
+       `${rej} times in 100 (nominal 5; taking the smallest value as the start gave about 10)`);
+  }
+  /* The snippets repeat the search, print the start beside the page's, and
+     count it in K; R and Python run here, and MATLAB with IA_MATLAB=1. */
+  for (const [what, dist, x] of [['geometric', GE, tx.slice(0, 200)], ['Poisson', PO, lowx], ['binomial', BI, bnx.slice(0, 200)]]) {
+    const f = IA.fitDist(dist, x, false, false, null, null, false, est), sc = IA.reproScripts(f, x, 1, 99);
+    const aic = (2 * f.k - 2 * f.ll).toFixed(4);
+    ok(['r', 'matlab', 'python'].every(l => sc[l].includes('start_of(')) && sc.python.includes('K = ' + f.k),
+       `the ${what} snippets carry the start search`);
+    const runs = [['R', 'Rscript', ['--vanilla'], 'R', 'pdf(NULL)\n' + sc.r],
+                  ['Python', 'python3', ['-I'], 'py', 'import matplotlib\nmatplotlib.use("Agg")\n' + sc.python.replace('plt.show()', '')]];
+    for (const [lang, cmd, args, ext, code] of runs) {
+      const res = runScript(cmd, args, code, ext);
+      if (!res) { console.log(`  (skipped: ${lang} is not installed)`); continue; }
+      const m = /start = (\d+)\s+\(this page: (\d+)\)/.exec(res.out), a = /AIC = ([\d.]+)/.exec(res.out);
+      ok(res.status === 0 && m && m[1] === m[2] && Number(m[1]) === f.start && a && Number(a[1]).toFixed(2) === Number(aic).toFixed(2),
+         `${lang}'s ${what} snippet finds the page's start (${m ? m[1] : '?'}) and its AIC (${a ? a[1] : '?'} against ${aic})`,
+         res.out.slice(-400));
+    }
+    if (!process.env.IA_MATLAB) { console.log('  (skipped: MATLAB; set IA_MATLAB=1 to run it)'); continue; }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ia-start-'));
+    fs.writeFileSync(path.join(dir, 'start_check.m'), sc.matlab);
+    const r = spawnSync('matlab', ['-batch', `set(0, 'DefaultFigureVisible', 'off'); cd('${dir}'); start_check`],
+                        { encoding: 'utf8', timeout: 600000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const out = (r.stdout || '') + (r.stderr || '');
+    const m = /start = (\d+)\s+\(this page: (\d+)\)/.exec(out), a = /AIC = ([\d.]+)/.exec(out);
+    ok(r.status === 0 && m && Number(m[1]) === f.start && a && Number(a[1]).toFixed(2) === Number(aic).toFixed(2),
+       `MATLAB's ${what} snippet finds the page's start (${m ? m[1] : '?'}) and its AIC (${a ? a[1] : '?'} against ${aic})`,
+       out.slice(-400));
   }
 }
 

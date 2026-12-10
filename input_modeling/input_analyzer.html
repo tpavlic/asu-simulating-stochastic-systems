@@ -177,7 +177,8 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; vertical-ali
 /* .chk is nowrap, which is right for a two-word label and wrong for this
    one: at a narrow width the shift label has to be allowed to wrap rather
    than push the whole page sideways. */
-#shift-wrap, #reflect-wrap, #start1-wrap, #johnson-wrap { white-space: normal; align-items: flex-start; }
+#shift-wrap, #reflect-wrap, #startest-wrap, #johnson-wrap { white-space: normal; align-items: flex-start; }
+#start-num { width: 4.6em; }
 .ctrl-grp.off { opacity: .5; }
 .ctrl-row.ctrl-stack { flex-direction: column; align-items: flex-start; gap: 4px; }
 /* The bar sits under the disagreement notes, which end flush, and so it
@@ -186,7 +187,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; vertical-ali
 .ctrl-row.tbl-bar { margin: 14px 0 6px; }
 .tbl-bar #johnson-wrap { align-items: center; }
 .tbl-bar .tbl-bar-end { margin-left: auto; }
-#shift-wrap input, #reflect-wrap input, #start1-wrap input, #johnson-wrap input { margin-top: .2em; }
+#shift-wrap input, #reflect-wrap input, #startest-wrap input, #johnson-wrap input { margin-top: .2em; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible,
 a:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
@@ -868,9 +869,13 @@ footer a:hover { text-decoration: underline; }
           <option value="cut">by truncating each below zero</option>
         </select>
       </span>
-      <label class="chk" id="start1-wrap" data-tip="For counts that can never be 0, such as the number of items in a batch: the Poisson, negative binomial, binomial, and geometric are each fitted as 1 plus a draw so that they start at 1. The 1 is fixed, not estimated." data-tip-press>
-        <input type="checkbox" id="start1-chk" autocomplete="off"> <span class="tip">Smallest possible value is 1</span>
-      </label>
+      <span class="ctrl-grp" id="start-grp">
+        <label class="ctrl-lbl" for="start-num"><span class="tip" tabindex="0" id="start-tip" data-tip="For counts that cannot fall below some whole number, such as the items in a batch (at least 1) or the people in a team booking (at least 4): the Poisson, negative binomial, binomial, and geometric are each fitted as that number plus a draw, and so they start there. A number typed here is held as known, not estimated, and so it should come from what the process allows; if it would come from your data instead, tick the box beside it. At 0, each family is fitted as it stands.">Smallest possible value</span></label>
+        <input type="number" id="start-num" min="0" step="1" value="0" inputmode="numeric" autocomplete="off">
+        <label class="chk" id="startest-wrap" data-tip="Tick this when nothing about the process fixes the start, and so it has to come from your data. Each count family then takes the whole number from 0 up to your smallest value that fits it best, which can sit well below the smallest value you saw, and so the model can then produce values below any you recorded; its fit card shows the start it chose. When the process sets a floor (a booking needs at least 4 people), type that number instead and leave this unticked. The start counts as an estimated parameter in AIC and BIC, and the bootstrap repeats the search in every resample, and so the p-values allow for the start having come from the data." data-tip-press>
+          <input type="checkbox" id="startest-chk" autocomplete="off"> <span class="tip">Estimate the start from the data</span>
+        </label>
+      </span>
     </div>
 
     <div id="disagree"></div>
@@ -4725,9 +4730,33 @@ var JOHNSON_KEYS = ['johnsonSB', 'johnsonSU'];
    one gains about as much again on every decade. */
 var D_MIN_FRAC = 1e-10;   /* smallest  min(x) - gamma, as a fraction of the range */
 var D_MAX_FRAC = 3;       /* largest   min(x) - gamma, as a multiple of the range */
-/* The count families that can start at 1 instead of 0 (the discrete
-   uniform and the empirical take their own ends from the data). */
-var START1_KEYS = ['poisson', 'geometric', 'negBinomial', 'binomial'];
+/* The count families that can start at a whole number above 0 (the
+   discrete uniform and the empirical take their own ends from the data). */
+var START_KEYS = ['poisson', 'geometric', 'negBinomial', 'binomial'];
+/* The start a fit option asks for: a whole number 0 or above, and 0 for
+   anything else, which leaves each family as it stands. */
+function startOf(opts) {
+  var v = opts ? opts.start : 0;
+  return typeof v === 'number' && v > 0 && v === Math.floor(v) && Number.isFinite(v) ? v : 0;
+}
+/* The estimated start of a count: the whole number s from the smallest
+   value m down to 0 whose fit to x - s has the largest log-likelihood. For
+   the geometric that is always m, but a Poisson or negative binomial with
+   little probability at its start often starts below the smallest value
+   seen, and taking m there rejected correct Poisson fits up to twice as
+   often as nominal (n = 15, mean 6) where this search held near 5%. The
+   walk down stops once a fit falls START_DROP below the best so far, which
+   bounds the work for data far from 0. fitFrom(s) returns { s, f, ll }. */
+var START_DROP = 10;
+function startSearch(m, fitFrom) {
+  var best = null;
+  for (var s = m; s >= 0; s--) {
+    var c = fitFrom(s);
+    if (c.f.ok && (!best || c.ll > best.ll)) best = c;
+    else if (best && c.ll < best.ll - START_DROP) break;
+  }
+  return best;
+}
 var D_SAFE_FRAC = 1e-3;   /* the conservative fallback when the profile diverges */
 var GRID_N = 96;          /* profile grid points; the bootstrap uses fewer */
 var DIVERGE_GAIN = 0.05;  /* log-likelihood units per extra factor of 1000 in d */
@@ -4863,7 +4892,8 @@ function floorMinFit(dist, x, fixed, f) {
 /* `opts` carries four fit options: floor0, which keeps a shifted model at
    or above zero (gamma >= 0) when no value is negative, cut0, which keeps
    a model at or above zero by cutting it off there instead (see 7c),
-   start1, which starts a count at 1 (see START1_KEYS), and rec, which fits
+   start, a whole number at which a count starts (see START_KEYS), startEst,
+   which estimates that start instead (see startSearch), and rec, which fits
    a continuous candidate to the ranges its recorded values stand for
    (see 7b). Every fit records in `opts` the options that applied to it,
    and the bootstrap refits each resample under the same ones. Keeping
@@ -4894,7 +4924,7 @@ function fitDist(dist, x, useShift, fast, fixed, fixedShift, reflect, opts) {
   }
   if (r.ok) {
     r.opts = { floor0: !!(opts && opts.floor0) && nonNeg, cut0: (!!(opts && opts.cut0) || !!r.cutForZero) && nonNeg,
-               start1: !!(opts && opts.start1), rec: opts && opts.rec || null };
+               start: startOf(opts), startEst: !!(opts && opts.startEst), rec: opts && opts.rec || null };
   }
   return r;
 }
@@ -4935,21 +4965,41 @@ function fitDistWith(dist, x, useShift, fast, fixed, fixedShift, reflect, opts) 
                      : function (y) { return dist.fit(y); };
   var heldK = function (f) { return held ? f.freeCount : dist.np; };
 
-  /* A count that cannot be 0 (a batch holds at least one item) is 1 plus a
-     draw from the family, which is fitted to x - 1. The 1 is part of the
-     model's definition rather than an estimate, and so it counts nowhere. */
-  if (opts && opts.start1 && dist.kind === 'discrete' && START1_KEYS.indexOf(dist.key) >= 0) {
-    var y1 = new Array(x.length), j1;
-    for (j1 = 0; j1 < x.length; j1++) {
-      y1[j1] = x[j1] - 1;
-      if (y1[j1] < 0) return { ok: false, msg: 'Starting the count at 1 needs every value to be 1 or more.' };
+  /* A count that cannot fall below s (a batch holds at least one item, a
+     team booking at least four people) is s plus a draw from the family,
+     which is fitted to x - s. The start is part of the model's definition
+     rather than an estimate, and so it counts nowhere. */
+  /* With startEst, the start is estimated instead: the whole number from
+     the smallest value down to 0 whose fit has the largest likelihood
+     (see startSearch). It then counts in k, and every bootstrap resample
+     repeats the search, being refitted with the same options. */
+  var sEst = !!(opts && opts.startEst), s0 = startOf(opts), xMin = Infinity;
+  for (var jm = 0; jm < x.length; jm++) if (x[jm] < xMin) xMin = x[jm];
+  if (sEst) s0 = xMin;
+  if ((s0 > 0 || sEst) && dist.kind === 'discrete' && START_KEYS.indexOf(dist.key) >= 0 && Number.isInteger(s0)) {
+    var fitFrom = function (st) {
+      var yy = new Array(x.length);
+      for (var jj = 0; jj < x.length; jj++) yy[jj] = x[jj] - st;
+      var ff = fitCore(yy);
+      return ff.ok ? { s: st, f: ff, y: yy, ll: dist.loglik(yy, ff.p) } : { s: st, f: ff, ll: -Infinity };
+    };
+    var b1;
+    if (sEst) {
+      b1 = startSearch(s0, fitFrom);
+      if (!b1) return { ok: false, msg: 'No start from 0 up to the smallest value gives a fit.' };
+    } else {
+      if (s0 > xMin)
+        return { ok: false, msg: 'Starting the count at ' + s0 + ' needs every value to be ' + s0 + ' or more.' };
+      b1 = fitFrom(s0);
+      if (!b1.f.ok) return b1.f;
     }
-    var f1 = fitCore(y1);
-    if (!f1.ok) return f1;
-    return { ok: true, dist: dist, p: f1.p, shift: 1, start1: true, k: heldK(f1), ll: dist.loglik(y1, f1.p),
+    var f1 = b1.f;
+    s0 = b1.s;
+    return { ok: true, dist: dist, p: f1.p, shift: s0, start: s0, startEst: sEst, k: heldK(f1) + (sEst ? 1 : 0),
+             ll: b1.ll,
              atBound: false, degenerate: false, shiftHeld: false, edge: f1.edge || null,
              orderStat: f1.orderStat || null,
-             fixed: held ? fixed.slice() : null, allHeld: held && f1.freeCount === 0 };
+             fixed: held ? fixed.slice() : null, allHeld: held && f1.freeCount === 0 && !sEst };
   }
 
   if (opts && opts.rec && dist.kind !== 'discrete' && !dist.noCriteria)
@@ -5510,7 +5560,7 @@ function fitCut(dist, x, useShift, fast, fixed, fixedShift, reflect, opts) {
     if (base.ok) addStart(base.p, shiftHeld ? fixedShift : base.shift);
     if (!reflect) {
       var open = fitDist(dist, x, useShift, fast, fixed, fixedShift, false,
-                         { floor0: false, start1: plain.start1, rec: rec });
+                         { floor0: false, start: plain.start, rec: rec });
       if (open.ok) addStart(open.p, shiftHeld ? fixedShift : open.shift);
     }
   }
@@ -6081,7 +6131,7 @@ function bootstrapRun(fit, n, B, seed, useShift, obsD, obsA, fixed, obsChi, binK
       FIT_HINT = fit.p;
       FIT_HINT_SHIFT = fit.reflect ? -fit.shift : fit.shift;
       var rf = fitDist(dist, y, useShift, true, fixed, fixedShift, reflect,
-                       fit.opts || { floor0: !!fit.floor0, start1: !!fit.start1, rec: fit.rec || null });
+                       fit.opts || { floor0: !!fit.floor0, start: fit.start || 0, rec: fit.rec || null });
       FIT_HINT = null; FIT_HINT_SHIFT = null;
       if (!rf.ok) continue;                 /* a degenerate resample is skipped */
       var F = gofCdf(rf);
@@ -7435,23 +7485,28 @@ function expressions(fit, sample) {
         '], [' + bp.map(function (v) { return N(v); }).join(', ') + '])',
         'Inverse transform by linear interpolation.' + thin);
   }
-  /* A count that starts at 1 is 1 plus a draw from the fitted family. The
-     geometric is the exception worth writing out: counted from 1, it is the
-     number of trials, which AnyLogic and SciPy draw directly. */
-  if (fit.start1) {
-    var plus = ' The count starts at 1, and so 1 is added to each draw.';
+  /* A count that starts at s is s plus a draw from the fitted family. The
+     geometric is the exception worth writing out: AnyLogic and SciPy draw
+     the number of trials, which already starts at 1, and so they add s - 1
+     (nothing at all for s = 1). */
+  var st = fit.start || 0;
+  if (st > 0) {
+    var plus = 'The count starts at ' + st + ', and so ' + st + ' is added to each draw.';
     ['arena', 'simio', 'anylogic', 'r', 'matlab'].forEach(function (t) {
-      if (out[t]) { out[t] = '1 + ' + out[t]; out.notes[t] = (out.notes[t] ? out.notes[t] + ' ' : '') + plus.trim(); }
+      if (out[t]) { out[t] = st + ' + ' + out[t]; out.notes[t] = (out.notes[t] ? out.notes[t] + ' ' : '') + plus; }
     });
     if (out.python) {
-      out.python = /loc=-1\)$/.test(out.python) ? out.python.replace(/, loc=-1\)$/, ')')
-                                                : out.python.replace(/\)$/, ', loc=1)');
-      out.notes.python = 'loc=1 starts the count at 1.';
+      var loc = (/, loc=-1\)$/.test(out.python) ? -1 : 0) + st;
+      out.python = out.python.replace(/, loc=-1\)$/, ')');
+      if (loc !== 0) out.python = out.python.replace(/\)$/, ', loc=' + loc + ')');
+      out.notes.python = 'loc=' + st + ' starts the count at ' + st + '.';
     }
     if (k === 'geometric') {
-      out.anylogic = 'geometric(' + N(p[0]) + ')';
-      out.notes.anylogic = 'AnyLogic counts trials up to and including the first success, starting at 1, as the fit does.';
-      out.notes.python = "SciPy's geom counts trials, starting at 1, as the fit does.";
+      out.anylogic = (st > 1 ? (st - 1) + ' + ' : '') + 'geometric(' + N(p[0]) + ')';
+      out.notes.anylogic = 'AnyLogic counts trials up to and including the first success, starting at 1' +
+        (st > 1 ? ', and so ' + (st - 1) + ' is added to start the count at ' + st + ', as the fit does.' : ', as the fit does.');
+      out.notes.python = "SciPy's geom counts trials, starting at 1" +
+        (st > 1 ? ', and so loc=' + (st - 1) + ' starts the count at ' + st + ', as the fit does.' : ', as the fit does.');
     }
   }
   return out;
@@ -8225,9 +8280,74 @@ function reproScripts(fit, x, seed, B, src) {
            c + ' rounded the same way before it is refitted, which gives it ties like yours.\n' +
            c + ' A rounded resample the fit cannot take (a 0, say) is skipped, as on the page.\n';
   }
-  /* A count that starts at 1 is refitted to x - 1, which each snippet
-     computes right after reading the data, and so it needs no shift note. */
-  var s1 = !!fit.start1;
+  /* A count that starts at s is refitted to x - s, which each snippet
+     computes right after reading the data, and so it needs no shift note.
+     The figures add s back, and so they show the values as recorded:
+     kS is the whole-number grid as the fitted family sees it. */
+  var st = fit.start || 0, sEst = !!fit.startEst, s1 = st > 0 || sEst;
+  var stFit = !s1 ? ''
+    : sEst ? ' this page estimated the start at ' + st + ': the family is fitted to x - ' + st
+    : ' this page starts the count at ' + st + ': the family is fitted to x - ' + st;
+  /* An estimated start is one more parameter in K, and each snippet
+     repeats the page's search for it (startSearch) as start_of, prints the
+     start it finds beside the page's, and repeats the search in every
+     bootstrap resample, which is put on the data's own scale first. */
+  var kPlus = sEst ? 1 : 0;
+  var startR = function (llBody) {
+    return !sEst ? '' :
+      '# The start was estimated: the whole number from the smallest value down to 0\n' +
+      '# whose fit is best, the search stopping once a fit falls 10 below the best.\n' +
+      'll_of <- function(v) ' + llBody + '\n' +
+      'start_of <- function(v) {\n' +
+      '  best <- -Inf; sb <- NA\n' +
+      '  for (s in seq(min(v), 0)) {\n' +
+      '    l <- tryCatch(ll_of(v - s), error = function(e) -Inf)\n' +
+      '    if (!is.finite(l)) l <- -Inf\n' +
+      '    if (l > best) { best <- l; sb <- s } else if (l < best - 10) break\n' +
+      '  }\n' +
+      '  sb\n' +
+      '}\n' +
+      'cat("start =", start_of(x + ' + st + '), "  (this page: ' + st + ')\\n")\n\n';
+  };
+  var reR = sEst ? 'y <- y + ' + st + '; y <- y - start_of(y); ' : '';
+  var startM = function (llBody) {
+    return !sEst ? '' :
+      '% The start was estimated: the whole number from the smallest value down to 0\n' +
+      '% whose fit is best (start_of, at the end of this script).\n' +
+      'll_of = ' + llBody + ';\n' +
+      "fprintf('start = %d   (this page: " + st + ")\\n', start_of(x + " + st + ', ll_of));\n\n';
+  };
+  var startMFn = !sEst ? '' :
+    '\n\n% The page\'s search for the start, stopping once a fit falls 10 below the best.\n' +
+    'function sb = start_of(v, ll_of)\n' +
+    '    best = -Inf; sb = NaN;\n' +
+    '    for s = min(v):-1:0\n' +
+    '        try, l = ll_of(v - s); catch, l = -Inf; end\n' +
+    '        if ~isfinite(l), l = -Inf; end\n' +
+    '        if l > best, best = l; sb = s; elseif l < best - 10, break; end\n' +
+    '    end\n' +
+    'end';
+  var reM = sEst ? '    y = y + ' + st + '; y = y - start_of(y, ll_of);   % its own start, as the page re-estimates it\n' : '';
+  var startP = !sEst ? '' :
+    '# The start was estimated: the whole number from the smallest value down to 0\n' +
+    '# whose fit is best, the search stopping once a fit falls 10 below the best.\n' +
+    'def start_of(v):\n' +
+    '    best, sb = -np.inf, None\n' +
+    '    for s in range(int(v.min()), -1, -1):\n' +
+    '        try:\n' +
+    '            l = fit_one(v - s).logpmf(v - s).sum()\n' +
+    '        except Exception:\n' +
+    '            l = -np.inf\n' +
+    '        if not np.isfinite(l):\n' +
+    '            l = -np.inf\n' +
+    '        if l > best:\n' +
+    '            best, sb = l, s\n' +
+    '        elif l < best - 10:\n' +
+    '            break\n' +
+    '    return sb\n' +
+    'print("start =", start_of(x + ' + st + '), "  (this page: ' + st + ')")\n\n';
+  var reP = sEst ? '    y = y + ' + st + '; y = y - start_of(y)   # its own start, as the page re-estimates it\n' : '';
+  var kS = function (v) { return s1 ? v + ' - ' + st : v; };
   var shiftNote = g && !s1 ? '\n# This page fitted a location shift of ' + num(g) +
     '. The snippets below refit WITHOUT one,\n# so the parameters will differ; subtract the shift from x first to compare directly.' : '';
 
@@ -8235,7 +8355,8 @@ function reproScripts(fit, x, seed, B, src) {
   var rf = R_FIT[k];
   var xlit = dataLiteral(x, 'r');
   var rdata = srcR + (xlit ? 'x <- ' + xlit : 'x <- read.csv("input-analyzer-data.csv", comment.char = "#")$value   # use the CSV download button') +
-    (s1 ? '\nx <- x - 1   # this page starts the count at 1: the family is fitted to x - 1' : '');
+    (s1 ? '\nx <- x - ' + st + '   #' + stFit : '');
+  var rBack = s1 ? 'x <- x + ' + st + '   # back to the values as recorded\n' : '';
   if (rf) {
     var dR = 'd' + rf.p.slice(1);   /* pgamma -> dgamma, and so on */
     out.r =
@@ -8246,9 +8367,13 @@ function reproScripts(fit, x, seed, B, src) {
       '# maximum and warns each time; the warnings are noise, not a failed fit.\n' +
       'fit_one <- function(v) suppressWarnings(MASS::fitdistr(v, "' + rf.name + '"))\n' +
       'f <- fit_one(x); print(f)\n\n' +
+      (rf.discrete ? startR('as.numeric(logLik(fit_one(v)))') : '') +
       '# Model selection by hand: refit with another family name and compare.\n' +
       '# The smaller AIC (or BIC) wins.\n' +
-      'cat("logLik =", logLik(f), "  AIC =", AIC(f), "  BIC =", BIC(f), "\\n")\n\n' +
+      (sEst
+        ? '# The estimated start is one more parameter.\n' +
+          'cat("logLik =", logLik(f), "  AIC =", AIC(f) + 2, "  BIC =", BIC(f) + log(length(x)), "\\n")\n\n'
+        : 'cat("logLik =", logLik(f), "  AIC =", AIC(f), "  BIC =", BIC(f), "\\n")\n\n') +
       '# The p-value ks.test prints here is TOO LARGE: it assumes the parameters\n' +
       '# were fixed in advance, and they were estimated from x.\n' +
       (!rf.discrete && hasTies
@@ -8276,20 +8401,20 @@ function reproScripts(fit, x, seed, B, src) {
           'Db <- Db[!is.na(Db)]\n' +
           'cat("D =", Dobs, "  bootstrap p =", (1 + sum(Db >= Dobs)) / (length(Db) + 1),\n' +
           '    "  usable resamples =", length(Db), "\\n")\n'
-        : 'Db <- replicate(B, { y <- ' + rf.r + '(length(x), ' + rf.ra + '); Dstat(y, fit_one(y)) })\n' +
+        : 'Db <- replicate(B, { y <- ' + rf.r + '(length(x), ' + rf.ra + '); ' + reR + 'Dstat(y, fit_one(y)) })\n' +
           'cat("D =", Dobs, "  bootstrap p =", (1 + sum(Db >= Dobs)) / (B + 1), "\\n")\n') +
       '# R\'s generator is not this page\'s MRG32k3a, and so expect agreement to\n' +
       '# bootstrap noise (a few thousandths), not to the last digit.\n\n' +
       (rf.discrete
         ? '# The page\'s two main figures, in editable form. The data are counts, and\n' +
           '# so the model is a pmf drawn at the whole numbers, not a smooth curve.\n' +
-          'k <- min(x):max(x)\n' +
+          rBack + 'k <- min(x):max(x)\n' +
           'hist(x, breaks = seq(min(x), max(x) + 1) - 0.5, freq = FALSE,\n' +
           '     main = "Histogram with the fitted pmf", xlab = "value", col = "grey92")\n' +
-          'points(k, ' + dR + '(k, ' + rf.a + '), pch = 16, type = "b", col = "#8C1D40")\n' +
+          'points(k, ' + dR + '(' + kS('k') + ', ' + rf.a + '), pch = 16, type = "b", col = "#8C1D40")\n' +
           'plot(ecdf(x), main = "Empirical and fitted CDFs", xlab = "value",\n' +
           '     ylab = "cumulative probability")\n' +
-          'points(k, ' + rf.p + '(k, ' + rf.a + '), pch = 16, col = "#8C1D40")'
+          'points(k, ' + rf.p + '(' + kS('k') + ', ' + rf.a + '), pch = 16, col = "#8C1D40")'
         : '# The page\'s two main figures, in editable form.\n' +
           'hist(x, freq = FALSE, main = "Histogram with the fitted density",\n' +
           '     xlab = "value", col = "grey92")\n' +
@@ -8358,9 +8483,10 @@ function reproScripts(fit, x, seed, B, src) {
            'N <- ' + num(fit.p[0]) + '\n' +
            'fit_one <- function(v) mean(v) / N\n' +
            'p <- fit_one(x)\n' +
-           'll <- sum(dbinom(x, N, p, log = TRUE)); K <- ' + (binHeld ? 1 : 2) + '\n' +
+           'll <- sum(dbinom(x, N, p, log = TRUE)); K <- ' + ((binHeld ? 1 : 2) + kPlus) + '\n' +
            'cat("p =", p, "  logLik =", ll, "  AIC =", -2 * ll + 2 * K,\n' +
            '    "  BIC =", -2 * ll + K * log(length(x)), "\\n")\n\n' +
+           startR('sum(dbinom(v, N, fit_one(v), log = TRUE))') +
            '# ks.test computes D as though the data were continuous, and so D runs\n' +
            '# larger than the atom-aware D on this page, and its own p-value is\n' +
            '# meaningless here. The bootstrap p-value is calibrated because every\n' +
@@ -8369,16 +8495,16 @@ function reproScripts(fit, x, seed, B, src) {
            'Dobs <- Dstat(x, p); print(Dobs)\n\n' +
            '# Parametric bootstrap: resample from the fit, REFIT each resample.\n' +
            'set.seed(' + seed + '); B <- ' + B + '\n' +
-           'Db <- replicate(B, { y <- rbinom(length(x), N, p); Dstat(y, fit_one(y)) })\n' +
+           'Db <- replicate(B, { y <- rbinom(length(x), N, p); ' + reR + 'Dstat(y, fit_one(y)) })\n' +
            'cat("D =", Dobs, "  bootstrap p =", (1 + sum(Db >= Dobs)) / (B + 1), "\\n")\n\n' +
            '# The page\'s two main figures, in editable form.\n' +
-           'k <- min(x):max(x)\n' +
+           rBack + 'k <- min(x):max(x)\n' +
            'hist(x, breaks = seq(min(x), max(x) + 1) - 0.5, freq = FALSE,\n' +
            '     main = "Histogram with the fitted pmf", xlab = "value", col = "grey92")\n' +
-           'points(k, dbinom(k, N, p), pch = 16, type = "b", col = "#8C1D40")\n' +
+           'points(k, dbinom(' + kS('k') + ', N, p), pch = 16, type = "b", col = "#8C1D40")\n' +
            'plot(ecdf(x), main = "Empirical and fitted CDFs", xlab = "value",\n' +
            '     ylab = "cumulative probability")\n' +
-           'points(k, pbinom(k, N, p), pch = 16, col = "#8C1D40")\n'
+           'points(k, pbinom(' + kS('k') + ', N, p), pch = 16, col = "#8C1D40")\n'
        : k === 'beta' ? 'L <- ' + num(fit.p[2]) + '; U <- ' + num(fit.p[3]) + '; y <- (x - L) / (U - L)\n' +
                         'f <- MASS::fitdistr(y, "beta", start = list(shape1 = ' + num(fit.p[0]) +
                         ', shape2 = ' + num(fit.p[1]) + ')); print(f)\n'
@@ -8391,7 +8517,8 @@ function reproScripts(fit, x, seed, B, src) {
   var mdata = srcM + (mlit ? 'x = ' + mlit + "';"
                    : 'x = readmatrix("input-analyzer-data.csv");   % use the CSV download button\n' +
                      'x = x(:, 2);                                 % column 1 is the row index') +
-    (s1 ? '\nx = x - 1;   % this page starts the count at 1: the family is fitted to x - 1' : '');
+    (s1 ? '\nx = x - ' + st + ';   %' + stFit : '');
+  var mBack = s1 ? 'x = x + ' + st + ';   % back to the values as recorded\n' : '';
   if (names && names.ml) {
     out.matlab =
       '% Refit and re-test in MATLAB. Needs the Statistics and Machine Learning Toolbox.' +
@@ -8410,8 +8537,11 @@ function reproScripts(fit, x, seed, B, src) {
         : '') +
       '% Model selection by hand: refit with another family name and compare.\n' +
       '% The smaller AIC (or BIC) wins.\n' +
-      'nll = negloglik(pd); K = ' + (k === 'binomial' ? (binHeld ? '1' : '2') : 'pd.NumParameters') + ';\n' +
+      'nll = negloglik(pd); K = ' + (k === 'binomial' ? String((binHeld ? 1 : 2) + kPlus)
+                                     : 'pd.NumParameters' + (sEst ? ' + 1' : '')) + ';' +
+      (sEst ? '   % + 1 for the estimated start' : '') + '\n' +
       "fprintf('logL = %.4f   AIC = %.4f   BIC = %.4f\\n', -nll, 2*nll + 2*K, 2*nll + K*log(numel(x)));\n\n" +
+      (isDisc ? startM("@(v) -negloglik(fitdist(v(:), '" + names.ml + "'" + mlArgs + "))") : '') +
       '% kstest\'s own p-value assumes the parameters were NOT estimated from x,\n' +
       '% so it is too large. The bootstrap below is the honest version.\n' +
       (isDisc
@@ -8426,7 +8556,7 @@ function reproScripts(fit, x, seed, B, src) {
           '% stops on it; it is scored against its Poisson limit, as this page does.\n' +
           "ws = warning('off', 'all');\n" +
           'for b = 1:B\n' +
-          '    y = random(pd, numel(x), 1);\n' +
+          '    y = random(pd, numel(x), 1);\n' + reM +
           "    try, pb = fitdist(y, 'NegativeBinomial'); catch, pb = fitdist(y, 'Poisson'); end\n" +
           "    [~, ~, Db(b)] = kstest(y, 'CDF', pb);\n" +
           'end\n' +
@@ -8440,7 +8570,7 @@ function reproScripts(fit, x, seed, B, src) {
             'end\n' +
             'Db = Db(~isnan(Db));\n'
           : 'for b = 1:B\n' +
-            '    y = random(pd, numel(x), 1);\n' +
+            '    y = random(pd, numel(x), 1);\n' + reM +
             "    [~, ~, Db(b)] = kstest(y, 'CDF', fitdist(y, '" + names.ml + "'" + mlArgs + "));\n" +
             'end\n') +
       (rg && !isDisc
@@ -8449,12 +8579,12 @@ function reproScripts(fit, x, seed, B, src) {
       (isDisc
         ? '% The page\'s two main figures, in editable form. The data are counts, and\n' +
           '% so the model is a pmf drawn at the whole numbers, not a smooth curve.\n' +
-          'kk = min(x):max(x);\n' +
+          mBack + 'kk = min(x):max(x);\n' +
           "figure; histogram(x, 'BinMethod', 'integers', 'Normalization', 'pdf'); hold on\n" +
-          "stem(kk, pdf(pd, kk), 'filled', 'Color', " + MLC + '); hold off\n' +
+          "stem(kk, pdf(pd, " + kS('kk') + "), 'filled', 'Color', " + MLC + '); hold off\n' +
           "xlabel('value'); ylabel('probability'); legend('data', 'fitted model')\n" +
           'figure; [Fe, xe] = ecdf(x); stairs(xe, Fe); hold on\n' +
-          "plot(kk, cdf(pd, kk), 'o', 'MarkerFaceColor', " + MLC + ', ' +
+          "plot(kk, cdf(pd, " + kS('kk') + "), 'o', 'MarkerFaceColor', " + MLC + ', ' +
           "'MarkerEdgeColor', " + MLC + '); hold off\n' +
           "xlabel('value'); ylabel('cumulative probability'); legend('data', 'fitted model', 'Location', 'southeast')"
         : '% The page\'s two main figures, in editable form.\n' +
@@ -8464,7 +8594,8 @@ function reproScripts(fit, x, seed, B, src) {
           "xlabel('value'); ylabel('probability density'); legend('data', 'fitted model')\n" +
           'figure; [Fe, xe] = ecdf(x); stairs(xe, Fe); hold on\n' +
           "plot(xg, cdf(pd, xg), 'LineWidth', 2, 'Color', " + MLC + '); hold off\n' +
-          "xlabel('value'); ylabel('cumulative probability'); legend('data', 'fitted model', 'Location', 'southeast')");
+          "xlabel('value'); ylabel('cumulative probability'); legend('data', 'fitted model', 'Location', 'southeast')") +
+      (isDisc ? startMFn : '');
   } else if (k === 'uniform') {
     out.matlab =
       '% fitdist declares the uniform "not fittable"; its maximum-likelihood\n' +
@@ -8534,6 +8665,48 @@ function reproScripts(fit, x, seed, B, src) {
       mdata + '\n' +
       'L = ' + num(fit.p[2]) + '; U = ' + num(fit.p[3]) + ';\n' +
       "pd = fitdist((x(:) - L) / (U - L), 'Beta'); disp(pd)";
+  } else if (k === 'geometric') {
+    /* fitdist has no geometric, but its maximum-likelihood p is closed
+       form, and geopdf, geocdf, and geornd count failures, as the fit does.
+       kstest takes the CDF as a two-column table of values and
+       probabilities when there is no distribution object to give it. */
+    out.matlab =
+      '% Refit and re-test in MATLAB. Needs the Statistics and Machine Learning Toolbox.\n' +
+      '% fitdist has no geometric, but its maximum-likelihood p is 1 / (1 + mean(x)),\n' +
+      '% counting failures before the first success, as geopdf and geornd do.\n' +
+      mdata + '\n\n' +
+      'fit_one = @(v) 1 / (1 + mean(v));\n' +
+      'p = fit_one(x);\n\n' +
+      '% Model selection by hand: compare with another family\'s AIC (or BIC).\n' +
+      '% The smaller AIC (or BIC) wins.\n' +
+      'll = sum(log(geopdf(x, p))); K = ' + (1 + kPlus) + ';' +
+      (sEst ? '   % + 1 for the estimated start' : '') + '\n' +
+      "fprintf('p = %.6f   logL = %.4f   AIC = %.4f   BIC = %.4f\\n', p, ll, 2*K - 2*ll, K*log(numel(x)) - 2*ll);\n\n" +
+      startM('@(v) sum(log(geopdf(v, fit_one(v))))') +
+      '% kstest\'s own p-value assumes the parameters were NOT estimated from x,\n' +
+      '% so it is too large. The bootstrap below is the honest version.\n' +
+      '% kstest also computes D as though the data were continuous, and so D runs\n' +
+      '% larger than the atom-aware D on this page. The bootstrap p-value is still\n' +
+      '% calibrated because every resample is scored the same way.\n' +
+      'geoTable = @(v, q) [(0:max(v) + 1)\' geocdf((0:max(v) + 1)\', q)];\n' +
+      "[~, ~, D] = kstest(x, 'CDF', geoTable(x, p));\n\n" +
+      'rng(' + seed + '); B = ' + B + '; Db = zeros(B, 1);\n' +
+      'for b = 1:B\n' +
+      '    y = geornd(p, numel(x), 1);\n' + reM +
+      "    [~, ~, Db(b)] = kstest(y, 'CDF', geoTable(y, fit_one(y)));\n" +
+      'end\n' +
+      "fprintf('D = %.5f   bootstrap p = %.4f\\n', D, (1 + sum(Db >= D)) / (B + 1));\n\n" +
+      '% The page\'s two main figures, in editable form. The data are counts, and\n' +
+      '% so the model is a pmf drawn at the whole numbers, not a smooth curve.\n' +
+      mBack + 'kk = min(x):max(x);\n' +
+      "figure; histogram(x, 'BinMethod', 'integers', 'Normalization', 'pdf'); hold on\n" +
+      "stem(kk, geopdf(" + kS('kk') + ", p), 'filled', 'Color', " + MLC + '); hold off\n' +
+      "xlabel('value'); ylabel('probability'); legend('data', 'fitted model')\n" +
+      'figure; [Fe, xe] = ecdf(x); stairs(xe, Fe); hold on\n' +
+      "plot(kk, geocdf(" + kS('kk') + ", p), 'o', 'MarkerFaceColor', " + MLC + ', ' +
+      "'MarkerEdgeColor', " + MLC + '); hold off\n' +
+      "xlabel('value'); ylabel('cumulative probability'); legend('data', 'fitted model', 'Location', 'southeast')" +
+      startMFn;
   } else {
     out.matlab = '% MATLAB\'s fitdist has no entry for the ' + distLower(fit.dist) + '.\n' +
       mdata + '\n% Estimate it directly, or use one of the named distributions above.';
@@ -8544,7 +8717,8 @@ function reproScripts(fit, x, seed, B, src) {
   var pdata = srcR + (plit ? 'x = ' + plit
                    : 'with open("input-analyzer-data.csv") as fh:   # use the CSV download button\n' +
                      '    x = np.array([float(ln.split(",")[1]) for ln in fh if ln[:1].isdigit()])') +
-    (s1 ? '\nx = x - 1   # this page starts the count at 1: the family is fitted to x - 1' : '');
+    (s1 ? '\nx = x - ' + st + '   #' + stFit : '');
+  var pBack = s1 ? 'x = x + ' + st + '   # back to the values as recorded\n' : '';
   if (names && names.scipy && !isDisc) {
     /* floc pins the location where this page pinned it, and so scipy is
        solving the same optimization rather than a wider one. */
@@ -8616,8 +8790,9 @@ function reproScripts(fit, x, seed, B, src) {
       '# Model selection by hand: swap in another family and compare.\n' +
       '# The smaller AIC (or BIC) wins.\n' +
       'logL = f.logpmf(x).sum()\n' +
-      'K = ' + pyd.kk + '\n' +
+      'K = ' + (pyd.kk + kPlus) + (sEst ? '   # + 1 for the estimated start' : '') + '\n' +
       'print(f"logL = {logL:.4f}   AIC = {2*K - 2*logL:.4f}   BIC = {K*np.log(x.size) - 2*logL:.4f}")\n\n' +
+      startP +
       "# kstest's p-value here assumes fixed parameters and is too large. It also\n" +
       '# computes D as though the data were continuous, and so D runs larger than\n' +
       '# the atom-aware D on this page. The bootstrap p-value is still calibrated\n' +
@@ -8626,7 +8801,7 @@ function reproScripts(fit, x, seed, B, src) {
       '# Parametric bootstrap: resample from the fit, REFIT each resample.\n' +
       'rng = np.random.default_rng(' + seed + ')\nB = ' + B + '\nDb = np.empty(B)\n' +
       'for b in range(B):\n' +
-      '    y = f.rvs(size=x.size, random_state=rng)\n' +
+      '    y = f.rvs(size=x.size, random_state=rng)\n' + reP +
       '    Db[b] = stats.kstest(y, fit_one(y).cdf).statistic\n' +
       'print(f"D = {D:.5f}   bootstrap p = {(1 + (Db >= D).sum()) / (B + 1):.4f}")\n' +
       "# NumPy's generator is not this page's MRG32k3a, and so expect agreement to\n" +
@@ -8634,14 +8809,14 @@ function reproScripts(fit, x, seed, B, src) {
       '# The page\'s two main figures, in editable form. The data are counts, and so\n' +
       '# the model is a pmf drawn at the whole numbers, not a smooth curve.\n' +
       'import matplotlib.pyplot as plt\n' +
-      'kk = np.arange(x.min(), x.max() + 1)\n' +
+      pBack + 'kk = np.arange(x.min(), x.max() + 1)\n' +
       'fig, ax = plt.subplots()\n' +
       'ax.hist(x, bins=np.arange(x.min(), x.max() + 2) - 0.5, density=True, color="0.9", edgecolor="0.5")\n' +
-      'ax.plot(kk, f.pmf(kk), "o-", color="#8C1D40")\n' +
+      'ax.plot(kk, f.pmf(' + kS('kk') + '), "o-", color="#8C1D40")\n' +
       'ax.set(xlabel="value", ylabel="probability", title="Histogram with the fitted pmf")\n' +
       'fig, ax = plt.subplots()\n' +
       'ax.step(np.sort(x), np.arange(1, x.size + 1) / x.size, where="post", color="0.35")\n' +
-      'ax.plot(kk, f.cdf(kk), "o", color="#8C1D40")\n' +
+      'ax.plot(kk, f.cdf(' + kS('kk') + '), "o", color="#8C1D40")\n' +
       'ax.set(xlabel="value", ylabel="cumulative probability", title="Empirical and fitted CDFs")\n' +
       'plt.show()';
   } else if (k === 'pert') {
@@ -11118,7 +11293,8 @@ var ST = {
   shiftAutoOff: false, /* the page, not the reader, turned the shift off */
   reflect: false,   /* fit each zero-based candidate as c - X instead */
   zero: 'hold',     /* keep models at or above zero: 'allow', 'hold' each start, or 'cut' at zero */
-  start1: false,    /* start each count family at 1 instead of 0 */
+  start: 0,         /* the whole number each count family starts at */
+  startEst: false,  /* estimate that start from the data instead */
   recKind: 'nearest', /* how values on a coarse step were recorded, or 'exact' */
   johnson: false,   /* add the two Johnson members to the continuous ranking */
   rankBy: 'aic',
@@ -11641,8 +11817,8 @@ function renderStats() {
       ' values, and so the discrete candidates are fitted. If they are times or other measurements ' +
       'recorded to whole units, set <em>Family</em> to <em>Continuous</em>' +
       (s.min >= 2 ? ' and keep the location shift, which fits a delay before their variable part begins.' : '.') +
-      (s.min === 1 ? ' If the count can never be 0 (the items in a batch, say), tick ' +
-                     '<em>Smallest possible value is 1</em>.' : '');
+      (s.min >= 1 && ST.start === 0 && !ST.startEst ? ' If the count can never be 0 (the items in a batch, say), set ' +
+                     '<em>Smallest possible value</em> in section 2 to the least the process allows.' : '');
   } else if (isFewValues(s)) {
     msg = '<strong>These look like a few distinct outcomes.</strong> The ' + s.n + ' observations take ' +
       'only ' + s.nUnique + ' distinct value' + (s.nUnique === 1 ? '' : 's') + ', each seen ' +
@@ -11942,7 +12118,7 @@ function fitRec() {
 }
 /* The fit options as the core reads them. */
 function fitOpts() {
-  return { floor0: ST.zero !== 'allow', cut0: ST.zero === 'cut', start1: ST.start1, rec: fitRec() };
+  return { floor0: ST.zero !== 'allow', cut0: ST.zero === 'cut', start: ST.start, startEst: ST.startEst, rec: fitRec() };
 }
 function syncRecPick() {
   var r = recAvail();
@@ -12001,7 +12177,7 @@ function syncFitBoxes() {
   var disc = !!ST.s && activeFamily() === 'discrete';
   var toCont = ' Set Family to Continuous to use it.';
   setBoxOff('shift-wrap', 'shift-chk',
-    disc ? 'None of the discrete candidates takes a shift.' + toCont
+    disc ? 'None of the discrete candidates takes an estimated shift; Smallest possible value sets a fixed start instead.' + toCont
     : ST.reflect ? 'The mirror image estimates its own end point, and so a shift has nothing to add while it is on.'
     : null);
   setBoxOff('reflect-wrap', 'reflect-chk', disc ? 'None of the discrete candidates is mirrored.' + toCont : null);
@@ -12012,8 +12188,15 @@ function syncFitBoxes() {
   $('zero-pick').disabled = !!zeroOff;
   $('zero-pick').value = ST.zero;
   setTip($('zero-tip'), zeroOff);
-  setBoxOff('start1-wrap', 'start1-chk',
-    ST.s && !disc ? 'Only the discrete candidates count from 0. Set Family to Discrete to use it.' : null);
+  var startOff = ST.s && !disc ? 'Only the discrete candidates count from a start. Set Family to Discrete to use it.' : null;
+  $('start-grp').classList.toggle('off', !!startOff);
+  $('start-num').disabled = !!startOff || ST.startEst;
+  /* Estimated, each family picks its own start, shown on its fit card. */
+  $('start-num').value = ST.startEst ? '' : String(ST.start);
+  $('start-num').placeholder = ST.startEst ? 'fitted' : '';
+  setTip($('start-tip'), startOff);
+  $('startest-chk').disabled = !!startOff;
+  $('startest-chk').checked = ST.startEst;
   setBoxOff('johnson-wrap', 'johnson-chk', disc ? 'Both Johnson members are continuous.' + toCont : null);
   syncRecPick();
 }
@@ -12446,9 +12629,18 @@ function renderFit() {
       (f.shiftHeld ? ' (held, and so not counted as a parameter)'
                    : (f.atBound ? ' (estimated by your largest observation)' : ' (estimated)')),
       'shift');
-  } else if (f.start1) {
-    add('start', '1', 'the smallest value the model can produce, set by <strong>Smallest possible value ' +
-      'is 1</strong>; the family counts from here, and the 1 is not an estimate', null);
+  } else if (f.startEst) {
+    add('start', String(f.start), 'the smallest value the model can produce; the family counts from here ' +
+      '(estimated as the whole number from 0 up to your smallest observation that fits best, set by ' +
+      '<strong>Estimate the start from the data</strong>, and so counted as a parameter)' +
+      (ST.s && f.start < ST.s.min
+        ? '. It sits below your smallest value, ' + fmt(ST.s.min) + ', and so this model produces values ' +
+          'you never recorded; if the process cannot go below some number, type it in ' +
+          '<strong>Smallest possible value</strong> instead'
+        : ''), null);
+  } else if (f.start) {
+    add('start', String(f.start), 'the smallest value the model can produce, set by <strong>Smallest possible ' +
+      'value</strong>; the family counts from here, and the start is not an estimate', null);
   } else if (f.shift || (ST.shift && d.shiftable)) {
     add('γ &nbsp;<span class="p-what">shift</span>', fmt(f.shift, 5),
       (IA.isCut(f) ? 'where the model would start without the cut; everything else is measured from here'
@@ -13579,7 +13771,7 @@ function bootWorkerSource() {
     '  var dist = DISTS[m.distKey];\n' +
     '  var fit = { dist: dist, p: m.p, shift: m.shift, k: m.k, ll: 0, reflect: m.reflect,\n' +
     '              fixed: m.fixed, shiftHeld: m.fixedShift !== null, atBound: false,\n' +
-    '              floor0: m.floor0, start1: m.start1, rec: m.rec,\n' +
+    '              floor0: m.floor0, start: m.start, rec: m.rec,\n' +
     '              cut: m.cut, cutMass: m.cutMass, opts: m.opts };\n' +
     '  var run = bootstrapRun(fit, m.n, m.B, m.seed, m.useShift, m.obsD, m.obsA, m.fixed,\n' +
     '                         m.obsChi, m.binK, m.fixedShift, m.reflect, m.perValue, m.grid);\n' +
@@ -13635,7 +13827,7 @@ function startBootstrap() {
               obsD: obsD, obsA: obsA, fixed: f.fixed || null,
               obsChi: obsChi, binK: ST.bins.k, perValue: !!ST.bins.perValue,
               fixedShift: f.shiftHeld ? f.shift : null, reflect: !!f.reflect,
-              floor0: !!f.floor0, start1: !!f.start1, rec: f.rec || null,
+              floor0: !!f.floor0, start: f.start || 0, rec: f.rec || null,
               cut: IA.isCut(f) ? f.cut : null, cutMass: IA.isCut(f) ? f.cutMass : 0, opts: f.opts || null,
               grid: bootGrid(f) };
 
@@ -13684,7 +13876,7 @@ function startBootstrap() {
 function runOnMainThread(msg, obsD, obsA, finish) {
   var fit = { dist: IA.DISTS[msg.distKey], p: msg.p, shift: msg.shift, k: msg.k, ll: 0, reflect: msg.reflect,
               fixed: msg.fixed, shiftHeld: msg.fixedShift !== null, atBound: false,
-              floor0: msg.floor0, start1: msg.start1, rec: msg.rec,
+              floor0: msg.floor0, start: msg.start, rec: msg.rec,
               cut: msg.cut, cutMass: msg.cutMass, opts: msg.opts };
   var run = IA.bootstrapRun(fit, msg.n, msg.B, msg.seed, msg.useShift, obsD, obsA, msg.fixed,
                             msg.obsChi, msg.binK, msg.fixedShift, msg.reflect, msg.perValue, msg.grid);
@@ -13722,7 +13914,7 @@ function fitSignature() {
   if (!r) return null;
   return [r.key, ST.shift, !!r.fit.reflect, ST.s.n, ST.seed, ST.B, r.fit.p.join(','),
           JSON.stringify(r.fit.fixed || null), r.fit.shiftHeld ? r.fit.shift : 'est',
-          ST.zero, ST.start1 ? 's' : '', r.fit.rec ? r.fit.rec.kind : '',
+          ST.zero, ST.start, ST.startEst ? 'e' : '', r.fit.rec ? r.fit.rec.kind : '',
           ST.bins ? ST.bins.k : 0].join('|');
 }
 
@@ -18850,7 +19042,16 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   $('johnson-chk').addEventListener('change', function () { ST.johnson = this.checked; refitAll(); });
   $('zero-pick').addEventListener('change', function () { ST.zero = this.value; refitAll(); });
-  $('start1-chk').addEventListener('change', function () { ST.start1 = this.checked; refitAll(); });
+  /* A whole number 0 or above; anything else, or a half-typed entry, leaves
+     the fit as it was until the field is left, which puts the last good
+     value back. */
+  $('start-num').addEventListener('input', function () {
+    var v = Number(this.value);
+    if (this.value.trim() === '' || !Number.isInteger(v) || v < 0 || v === ST.start) return;
+    ST.start = v; refitAll();
+  });
+  $('start-num').addEventListener('change', function () { this.value = String(ST.start); });
+  $('startest-chk').addEventListener('change', function () { ST.startEst = this.checked; refitAll(); });
   $('rec-pick').addEventListener('change', function () { ST.recKind = this.value; refitAll(); });
   $('rank-by').addEventListener('change', function () {
     ST.rankBy = this.value;
