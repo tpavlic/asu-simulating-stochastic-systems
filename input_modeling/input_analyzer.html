@@ -16429,7 +16429,10 @@ function drawRaw() {
   for (i = 0; i < rows.length; i++) ymax = Math.max(ymax, rows[i].n);
   /* Room above the tallest bar for the legend, a row per entry. */
   var RUG = counts ? 0 : 0.12, yTop = Math.max(1, ymax) * (1.06 + 0.08 * nItems), yLo = -RUG * yTop;
-  var P = Plot(440, counts ? 300 : 332, { l: 52, r: 12, t: 12, b: counts ? 46 : 58 })
+  /* The rate plot's frame, so that the two sit side by side in a report at
+     one height; the rug takes its strip from inside it, and its caption
+     the extra bottom margin. */
+  var P = Plot(420, 290, { l: 56, r: 12, t: 12, b: counts ? 46 : 58 })
     .domain(prof.t0, prof.t1, yLo, yTop);
   var xt = tickPair(prof.t0, prof.t1, 6), yt = niceCountTicks(yTop, 5);
   P.frame().axes(xt.ticks, yt, AST.clock ? fmtTime : xt.fmt, function (v) { return String(Math.round(v)); },
@@ -16444,7 +16447,15 @@ function drawRaw() {
     if (isPart(r)) {
       nPart++;
       P.rect(r.from, 0, r.to, r.n, '#ffffff', 'var(--obs)');
-      P.text(0.5 * (r.from + r.to), r.n + yTop * 0.025, 'partial', { anchor: 'middle', size: 9 });
+      /* Centered over the bar, unless that would run past the frame: a
+         stub at the end is often narrower than its label. */
+      var mid = 0.5 * (r.from + r.to), half = 17 * (prof.t1 - prof.t0) / P.pw;
+      var anc = mid + half > prof.t1 ? 'end' : mid - half < prof.t0 ? 'start' : 'middle';
+      var lx = anc === 'end' ? r.to : anc === 'start' ? r.from : mid;
+      /* Above every bar the label spans, not only its own. */
+      var x0 = anc === 'end' ? lx - 2 * half : anc === 'start' ? lx : lx - half, x1 = x0 + 2 * half, top = r.n;
+      for (var q = 0; q < rows.length; q++) if (rows[q].to > x0 && rows[q].from < x1) top = Math.max(top, rows[q].n);
+      P.text(lx, top + yTop * 0.025, 'partial', { anchor: anc, size: 9 });
     } else P.rect(r.from, 0, r.to, r.n, 'var(--obs-fill)', 'var(--obs)');
   }
   if (!counts) {
