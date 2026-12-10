@@ -177,7 +177,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; vertical-ali
 /* .chk is nowrap, which is right for a two-word label and wrong for this
    one: at a narrow width the shift label has to be allowed to wrap rather
    than push the whole page sideways. */
-#shift-wrap, #reflect-wrap, #startest-wrap, #johnson-wrap { white-space: normal; align-items: flex-start; }
+#shift-wrap, #reflect-wrap, #johnson-wrap { white-space: normal; align-items: flex-start; }
 #start-num { width: 5.6em; }   /* room for "fitted" beside the spinner Safari keeps */
 .ctrl-grp.off { opacity: .5; }
 .ctrl-row.ctrl-stack { flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -187,7 +187,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; vertical-ali
 .ctrl-row.tbl-bar { margin: 14px 0 6px; }
 .tbl-bar #johnson-wrap { align-items: center; }
 .tbl-bar .tbl-bar-end { margin-left: auto; }
-#shift-wrap input, #reflect-wrap input, #startest-wrap input, #johnson-wrap input { margin-top: .2em; }
+#shift-wrap input, #reflect-wrap input, #johnson-wrap input { margin-top: .2em; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible,
 a:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
@@ -12195,7 +12195,10 @@ function syncFitBoxes() {
   $('start-num').value = ST.startEst ? '' : String(ST.start);
   $('start-num').placeholder = ST.startEst ? 'fitted' : '';
   setTip($('start-tip'), startOff);
+  /* The group's dimming already covers the box, and so only its tip
+     changes here; toggling .off on it too would dim it twice. */
   $('startest-chk').disabled = !!startOff;
+  setTip($('startest-wrap'), startOff);
   $('startest-chk').checked = ST.startEst;
   setBoxOff('johnson-wrap', 'johnson-chk', disc ? 'Both Johnson members are continuous.' + toCont : null);
   syncRecPick();
