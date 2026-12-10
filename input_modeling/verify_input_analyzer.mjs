@@ -2992,6 +2992,121 @@ section('17. arrival-process analysis');
 }
 
 /* ══════════════════════════════════════════════════════════════════════
+   17b. COUNTS RECORDED PER INTERVAL
+
+   A tally sheet gives counts, not times. Each count is Poisson with the
+   overall rate times its own width under a constant rate; intervals merge
+   into wider ones and never split; a break when nobody counted is no part
+   of the window. Times and gaps go through rateProfile and
+   stationarityTest exactly as before.
+   ══════════════════════════════════════════════════════════════════════ */
+section('17b. counts per interval');
+{
+  /* Reading the two forms. */
+  const a = IA.countIntervals([3, 5, 2, 4, 6, 1], 15, 480);
+  ok(a.ok && a.rows.length === 6 && a.rows[0].from === 480 && a.rows[5].to === 570 && a.rows[2].n === 2,
+     'one column of counts and a width lay the intervals end to end from the start');
+  ok(IA.countIntervals([1, 2], 10).rows[0].from === 0, 'without a start, the first interval starts at 0');
+  ok(!IA.countIntervals([1, 2.5], 10).ok && !IA.countIntervals([1, -1], 10).ok && !IA.countIntervals([1, 2], 0).ok,
+     'a count that is not a whole number 0 or above, or a missing width, is refused');
+  const b = IA.countIntervalsFromColumns([540, 480, 510, 780], [600, 510, 540, 840], [9, 4, 6, 7]);
+  ok(b.ok && b.rows.map(r => r.from).join(',') === '480,510,540,780', 'start, end, and count columns are put in time order');
+  ok(!IA.countIntervalsFromColumns([0, 10], [12, 20], [1, 2]).ok, 'overlapping intervals are refused');
+  ok(!IA.countIntervalsFromColumns([0, 10], [10, NaN], [1, 2]).ok, 'a row missing its end is refused rather than skipped');
+  ok(!IA.countIntervalsFromColumns([10], [10], [1]).ok, 'an interval that ends where it starts is refused');
+
+  /* As recorded, merged, partial, and breaks. */
+  const pa = IA.countProfile(a.rows, 0);
+  ok(pa.k === 6 && pa.width === 15 && pa.rows.every(r => r.full && !r.partial) && pa.n === 21 && pa.counted === 90,
+     'as recorded, each count is a row of its own, all full at the common width');
+  close(pa.overall, 21 / 90, 1e-12, 'the overall rate is the total count over the time counted');
+  const p30 = IA.countProfile(a.rows, 30);
+  ok(p30.merged && p30.k === 3 && p30.rows.map(r => r.n).join(',') === '8,6,7', 'merged to 30, adjacent counts add');
+  close(p30.rows[0].rate, 8 / 30, 1e-12, 'a merged row\'s rate is its count over its width');
+  const p45 = IA.countProfile(a.rows, 45);
+  ok(p45.k === 2 && p45.rows.every(r => r.full), 'merged to 45, three counts to a row');
+  const p60 = IA.countProfile(a.rows, 60);
+  ok(p60.k === 2 && p60.rows[1].partial && p60.rows[1].width === 30 && !p60.rows[0].partial,
+     'merged to 60, the last row covers only 30 of its 60 and is partial');
+  const fin = IA.countProfile(a.rows, 10), cut = IA.countProfile(a.rows, 20);
+  ok(!fin.ok && fin.msg === 'finer' && !cut.ok && cut.msg === 'straddle' && cut.interval.from === 495,
+     'a width finer than recorded, or one that would cut an interval in two, is refused');
+  const pb = IA.countProfile(b.rows, 0);
+  ok(pb.breaks.length === 1 && pb.breaks[0][0] === 600 && pb.breaks[0][1] === 780 && pb.counted === 180 && !pb.width,
+     'a stretch between intervals is a break, left out of the time counted');
+  ok(pb.rows.every(r => !r.full), 'intervals of differing widths are not comparable counts as recorded');
+  const pb60 = IA.countProfile(b.rows, 60);
+  ok(pb60.ok && pb60.k === 3 && pb60.rows[0].n === 10 && pb60.rows[2].partial === false && pb60.rows[2].from === 780,
+     'merged to 60, the break leaves no row, and each row keeps its own counted time');
+
+  /* The dispersion test: with equal widths it is stationarityTest exactly. */
+  {
+    const u = IA.MRG32k3a(77000);
+    const times = []; let t = 0;
+    while ((t += -2 * Math.log(u())) < 300) times.push(t);
+    const rp = IA.rateProfile(times, 30, 0, 300), st = IA.stationarityTest(rp);
+    const ct = IA.countDispersionTest(IA.countProfile(IA.countIntervals(rp.rows.map(r => r.n), 30, 0).rows, 0));
+    close(ct.X2, st.X2, 1e-12, 'with equal widths, the width-weighted X2 is the equal-width one');
+    close(ct.p, st.p, 1e-12, 'and so is its p-value');
+  }
+  ok(!IA.countDispersionTest(IA.countProfile(IA.countIntervals([3, 4], 10).rows, 0)).ok, 'fewer than three intervals are not tested');
+
+  /* Calibration with unequal widths and a break: a constant rate is flagged
+     about 5% of the time, and ignoring the widths would flag it far more. */
+  {
+    const widths = [30, 30, 60, 60, 60, 60, 60, 30, 30, 60], starts = [], R = 600;
+    let st0 = 480;
+    for (let j = 0; j < widths.length; j++) { if (j === 5) st0 += 60; starts.push(st0); st0 += widths[j]; }
+    let flagged = 0, naive = 0, covered = 0;
+    const lam = 0.3, PO = IA.DISTS.poisson;
+    for (let rep = 0; rep < R; rep++) {
+      const u = IA.MRG32k3a(78000 + rep);
+      const n = widths.map(w => PO.sample(u, [lam * w]));
+      const iv = IA.countIntervalsFromColumns(starts, starts.map((s0, j) => s0 + widths[j]), n);
+      const prof = IA.countProfile(iv.rows, 0), st = IA.countDispersionTest(prof);
+      if (st.ok && st.p < 0.05) flagged++;
+      /* The same counts treated as though every interval were one width. */
+      const nb = n.reduce((x, y) => x + y, 0) / n.length;
+      const X2 = n.reduce((x, c) => x + (c - nb) * (c - nb) / nb, 0);
+      if (IA.gammaQ((n.length - 1) / 2, X2 / 2) < 0.05) naive++;
+      const m = IA.countRateMLE(prof);
+      if (m.lo <= lam && lam <= m.hi) covered++;
+    }
+    ok(Math.abs(flagged / R - 0.05) < 4 * Math.sqrt(0.05 * 0.95 / R) + 0.01,
+       `a constant rate over unequal widths and a break is flagged ${(100 * flagged / R).toFixed(1)}% of the time (nominal 5%)`);
+    ok(naive / R > 0.2, `ignoring the widths flags the same counts ${(100 * naive / R).toFixed(1)}% of the time`);
+    ok(covered / R >= 0.94, `the Garwood interval on N/T covers the true rate in ${(100 * covered / R).toFixed(1)}% of runs (nominal 95%, at least)`);
+  }
+  /* And a peaked rate, counted in 15-minute tallies, is caught. */
+  {
+    let caught = 0;
+    const PO = IA.DISTS.poisson, lamt = m => 0.2 + 0.8 * Math.exp(-Math.pow((m - 120) / 30, 2));
+    for (let rep = 0; rep < 60; rep++) {
+      const u = IA.MRG32k3a(79000 + rep);
+      const n = [];
+      for (let j = 0; j < 16; j++) { let mu = 0; for (let q = 0; q < 150; q++) mu += lamt(15 * j + (q + 0.5) * 0.1) * 0.1; n.push(PO.sample(u, [mu])); }
+      const st = IA.countDispersionTest(IA.countProfile(IA.countIntervals(n, 15, 0).rows, 0));
+      if (st.ok && st.p < 0.05) caught++;
+    }
+    ok(caught >= 57, `a peaked rate counted in tallies is detected in ${caught} of 60 runs`);
+  }
+  /* Counts tallied from arrival times give the rows rateProfile gives on
+     a window known to open at the first interval's start. */
+  {
+    const u = IA.MRG32k3a(80000), times = [];
+    let t = 0;
+    while ((t += -Math.log(u()) / 0.4) < 240) times.push(t);
+    const rp = IA.rateProfile(times, 20, 0, 240);
+    const cp = IA.countProfile(IA.countIntervals(rp.rows.map(r => r.n), 20, 0).rows, 0);
+    ok(cp.rows.every((r, j) => r.n === rp.rows[j].n && Math.abs(r.rate - rp.rows[j].rate) < 1e-12 &&
+                                Math.abs(r.se - rp.rows[j].se) < 1e-12),
+       'counts tallied from arrival times reproduce rateProfile\'s rates and standard errors');
+    const mle = IA.countRateMLE(cp);
+    close(mle.lam, rp.overall, 1e-12, 'and N/T is rateProfile\'s overall rate');
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
    18. EXPORT EXPRESSIONS
    ══════════════════════════════════════════════════════════════════════
    These cannot be checked against the tools themselves, so what is

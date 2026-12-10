@@ -15,7 +15,7 @@ embedding, mobile, commit messages) are in the root `CLAUDE.md`.
   numbers, by the larger total, and the outcomes come from another column or are numbered
   0, 1, 2, … or 1, 2, 3, … by row, which refuses a missing count or a blank line inside the table because either
   would shift every later outcome), one estimating a piecewise-constant arrival rate
-  from timestamps, one relating two variables (a scatter with each column's histogram on its
+  from timestamps or from counts per interval (see item 13), one relating two variables (a scatter with each column's histogram on its
   margins, a pairing switch that keeps both histograms while it shows the pairs shuffled or sorted
   together or opposite, with the range of r those values allow, the three correlation
   coefficients, a least-squares model of Y given X with a Breusch–Pagan check of its spread, and
@@ -304,7 +304,34 @@ embedding, mobile, commit messages) are in the root `CLAUDE.md`.
      of the range below the smallest value, as the shifted families' starts do: on a block of
      zeros it otherwise ran up to within 1e-317 of 0, where the likelihood has no maximum. Section
      16f of the verify checks the lines' form, draws from the AnyLogic line as JavaScript and from
-     the R and Python lines (share of zeros and the rest against the model), and that beta.)*
+     the R and Python lines (share of zeros and the rest against the model), and that beta.*
+  13. *Tab ② reads counts per interval as a third "These numbers are" mode (`AST.mode` 'counts'),
+     offered only when every value in the selected column is a whole number 0 or above
+     (`countsEligible`) and never chosen for the reader, because whole-second gaps and
+     whole-minute times qualify too; a column that stops qualifying moves the tab back to arrival
+     times with a note. Intervals come from one width and an optional start (`AST.cform` 'a',
+     `countIntervals`) or from start, end, and count columns (form 'b',
+     `countIntervalsFromColumns`, which allows differing widths and breaks and refuses overlaps or
+     a row missing a cell); center times are not accepted, as a center does not say how wide its
+     interval is. A start or end may be a time of day, and a width given with one is in minutes.
+     Core section 13c: `countProfile(iv, W)` returns rateProfile's shape with `recorded: true`,
+     `breaks`, and `counted` (time counted, breaks left out), each row carrying `partial` and
+     `full`; W of 0 keeps the intervals as recorded, and a wider W merges them on a grid from the
+     first start, refusing a width narrower than the widest interval (`'finer'`) or one whose grid
+     would cut an interval (`'straddle'`). `countDispersionTest` scores each interval against
+     E_j = N w_j/T, which with equal widths is stationarityTest's statistic exactly, and
+     `countRateMLE` gives N/T with Garwood's interval. Section 17b of the verify checks both forms,
+     merging, breaks, the equal-width identity, calibration over unequal widths with a break
+     (about 5%, where ignoring the widths flagged the same counts about 74% of the time), Garwood
+     coverage, and power on a peak. Times and gaps go through rateProfile and stationarityTest as
+     before. The width controls are shared (`A_WIDTH_IDS.rate` lists the section 3 control and the
+     first-look card's, and `syncWidth` keeps both in step), and in counts mode they offer only
+     merges (`countLadder`). The first-look card (`#a-raw`, `drawRaw`, a `<details>` that opens
+     unfolded) draws the count in each interval at the rate's width, an unfilled bar labeled
+     partial for a short interval, a rug of the arrival times when there are times, and breaks
+     shaded; `syncModeUi` swaps the parts that differ (summary labels, section 2's hints, the gaps
+     block in section 4, which needs arrival times, and the download). The Café tally and
+     Check-ins samples load counts in the two forms.)*
 - `input_modeling/prob_models.html` *(a gallery of twenty input-modeling distributions, one per
   tab, each with a live pdf or pmf and cdf plot against three labeled reference settings, formulas
   and moments, choose-it-when prose, related-distribution jump links, and an animated

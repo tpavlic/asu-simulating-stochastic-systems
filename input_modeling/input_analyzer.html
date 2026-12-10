@@ -441,6 +441,14 @@ details.why[open] > summary { border-bottom: 1px solid var(--border); }
 details.why .why-body { padding: 9px 11px 10px 33px; font-size: .81rem; color: var(--text);
                         line-height: 1.6; }
 details.why .why-body p + p { margin-top: 7px; }
+/* A section that folds away: its heading is the summary, with a caret
+   that turns when it opens. */
+details.sec > summary.sec-hd { cursor: pointer; list-style: none; margin-bottom: 0; }
+details.sec[open] > summary.sec-hd { margin-bottom: 9px; }
+details.sec > summary.sec-hd::-webkit-details-marker { display: none; }
+details.sec > summary.sec-hd::before { content: '\25B8'; display: inline-block; width: .9em;
+  transition: transform .15s; }
+details.sec[open] > summary.sec-hd::before { transform: rotate(90deg); }
 details.why .why-body ul { margin: 6px 0 0 18px; }
 details.why .why-body li { margin-bottom: 4px; }
 /* The distinct values of a sample with few of them: a table rather than a
@@ -1321,16 +1329,17 @@ footer a:hover { text-decoration: underline; }
   If it is not, the model is a <strong>nonhomogeneous</strong> Poisson process, and the rate
   table in section 3 is what goes into a simulation. The tab does not check the Poisson
   assumption itself. Arrivals in batches, or on a schedule, break it, and the notes under the
-  summary cards warn when the data look that way.</p>
+  summary cards warn when the data look that way. Counts per interval, as a tally sheet records
+  them, work too, though they support fewer of these checks than arrival times do.</p>
 
   <section class="sec">
-    <div class="sec-hd">1 &middot; Arrival times or interarrival durations</div>
+    <div class="sec-hd">1 &middot; Arrival times, interarrival durations, or counts</div>
     <div class="data-grid">
       <div class="data-input">
         <div class="drop" id="a-drop">
           <textarea id="a-data-in" class="data-in" spellcheck="false" autocomplete="off"
-            aria-label="Arrival times or interarrival durations, one per line"
-            placeholder="Paste one value per line, for example&#10;&#10;0.7&#10;2.1&#10;2.9&#10;5.4&#10;&#10;A header row, blank lines, and trailing commas are all fine. Several columns are fine too, and a picker appears so you can choose which one to analyze.&#10;&#10;Clock times work as well (HH:MM or HH:MM:SS, as in 8:05 or 08:05:30). A menu then says how to read them, and the time unit converts them."></textarea>
+            aria-label="Arrival times, interarrival durations, or counts per interval, one per line"
+            placeholder="Paste one value per line, for example&#10;&#10;0.7&#10;2.1&#10;2.9&#10;5.4&#10;&#10;A header row, blank lines, and trailing commas are all fine. Several columns are fine too, and a picker appears so you can choose which one to analyze.&#10;&#10;Clock times work as well (HH:MM or HH:MM:SS, as in 8:05 or 08:05:30). A menu then says how to read them, and the time unit converts them.&#10;&#10;Counts per interval work too, from a tally sheet: set These numbers are to counts per interval, and give the width of each interval or columns for where each one starts and ends."></textarea>
           <div class="drop-hint">Drop the file to load it</div>
         </div>
       </div>
@@ -1341,6 +1350,8 @@ footer a:hover { text-decoration: underline; }
           <button class="btn2" data-asample="rush" type="button">Lunch rush</button>
           <button class="btn2" data-asample="clock" type="button">Clock times</button>
           <button class="btn2" data-asample="gaps" type="button">Clinic gaps (durations)</button>
+          <button class="btn2" data-asample="tally" type="button">Café tally (counts)</button>
+          <button class="btn2" data-asample="checkins" type="button">Check-ins with a lunch break (counts)</button>
         </div>
         <div class="samples" style="margin-top:6px">
           <label class="btn2" for="a-file-in" style="display:inline-block">Choose a file&hellip;</label>
@@ -1362,8 +1373,44 @@ footer a:hover { text-decoration: underline; }
             <select id="a-mode">
               <option value="times">arrival times</option>
               <option value="gaps">interarrival gaps (durations)</option>
+              <option value="counts" disabled>counts per interval</option>
             </select>
           </span>
+          <span class="ctrl-note" id="a-mode-note"></span>
+        </div>
+        <div id="a-cnt-row" style="display:none">
+          <div class="ctrl-row">
+            <span class="ctrl-grp">
+              <label class="ctrl-lbl" for="a-cnt-form">Each interval is set by</label>
+              <select id="a-cnt-form">
+                <option value="a">one width for every count</option>
+                <option value="b">start and end columns</option>
+              </select>
+            </span>
+          </div>
+          <div class="ctrl-row" id="a-cnt-a">
+            <span class="ctrl-grp">
+              <label class="ctrl-lbl" for="a-cnt-w">Width of each interval</label>
+              <input class="mono-in" type="number" id="a-cnt-w" min="0" step="any" style="width:6.5em"
+                     autocomplete="off">
+              <span class="ctrl-lbl" id="a-cnt-wunit" style="font-weight:500"></span>
+            </span>
+            <span class="ctrl-grp">
+              <label class="ctrl-lbl" for="a-cnt-t0"><span class="tip" tabindex="0" data-tip="Where the first interval starts, as a number or a time of day such as 08:00. Leave it empty to start at 0. A time of day puts the intervals on a clock, and the width is then in minutes.">First interval starts at</span></label>
+              <input class="mono-in" type="text" id="a-cnt-t0" placeholder="0" style="width:6.5em"
+                     autocomplete="off" spellcheck="false">
+            </span>
+          </div>
+          <div class="ctrl-row" id="a-cnt-b" style="display:none">
+            <span class="ctrl-grp">
+              <label class="ctrl-lbl" for="a-cnt-scol">Starts in</label>
+              <select id="a-cnt-scol"></select>
+            </span>
+            <span class="ctrl-grp">
+              <label class="ctrl-lbl" for="a-cnt-ecol">Ends in</label>
+              <select id="a-cnt-ecol"></select>
+            </span>
+          </div>
         </div>
         <div class="ctrl-row" id="a-clock-row" style="display:none">
           <span class="ctrl-grp">
@@ -1398,12 +1445,12 @@ footer a:hover { text-decoration: underline; }
           </span>
         </div>
         <div class="sg">
-          <div class="sc"><div class="sc-lbl">Arrivals</div><div class="sc-val" id="a-st-n">&mdash;</div></div>
+          <div class="sc"><div class="sc-lbl" id="a-st-n-lbl">Arrivals</div><div class="sc-val" id="a-st-n">&mdash;</div></div>
           <div class="sc"><div class="sc-lbl">Observed from</div><div class="sc-val small" id="a-st-t0">&mdash;</div></div>
           <div class="sc"><div class="sc-lbl">Observed to</div><div class="sc-val small" id="a-st-t1">&mdash;</div></div>
           <div class="sc"><div class="sc-lbl">Overall rate</div><div class="sc-val small" id="a-st-rate">&mdash;</div></div>
-          <div class="sc"><div class="sc-lbl">Mean gap</div><div class="sc-val small" id="a-st-gap">&mdash;</div></div>
-          <div class="sc"><div class="sc-lbl">Gap <span class="lit">cv</span></div><div class="sc-val small" id="a-st-cv">&mdash;</div></div>
+          <div class="sc"><div class="sc-lbl" id="a-st-gap-lbl">Mean gap</div><div class="sc-val small" id="a-st-gap">&mdash;</div></div>
+          <div class="sc"><div class="sc-lbl" id="a-st-cv-lbl">Gap <span class="lit">cv</span></div><div class="sc-val small" id="a-st-cv">&mdash;</div></div>
         </div>
         <div class="hint" style="margin-top:10px" id="a-kind">
           Load some arrival times to begin. Paste the moment each customer arrived, and the
@@ -1506,6 +1553,29 @@ footer a:hover { text-decoration: underline; }
     </details>
   </section>
 
+  <details class="sec" id="a-raw" open>
+    <summary class="sec-hd">Your data, before any model <span class="sec-note">how many arrived in each interval</span></summary>
+    <div class="ctrl-row">
+      <span class="ctrl-grp">
+        <label class="ctrl-lbl" for="a-rwidth">Count arrivals every (<span class="lit">w</span>)</label>
+        <input type="range" id="a-rwidth" min="0" max="20" step="1" value="0">
+        <input class="mono-in" type="number" id="a-rwidth-val" step="any" min="0"
+               style="width:6.5em" aria-label="Count arrivals every">
+        <span class="ctrl-lbl" id="a-rwidth-unit" style="font-weight:500"></span>
+        <span class="ctrl-note" id="a-rwidth-msg" style="color:var(--warn)"></span>
+      </span>
+      <span class="ctrl-note">The same width as the rate in section 3: moving either moves both.</span>
+    </div>
+    <div class="plot-wrap">
+      <div class="plot-card" style="flex:1 1 440px">
+        <div id="raw-host"><div class="plot-empty">Load arrival times to plot them.</div></div>
+      </div>
+      <div style="flex:1 1 280px;min-width:0">
+        <div class="hint" id="raw-note"></div>
+      </div>
+    </div>
+  </details>
+
   <section class="sec">
     <div class="sec-hd">2 &middot; Do these arrivals have a constant rate? <span class="sec-note">a straight cumulative count means a constant rate</span></div>
     <div class="plot-wrap">
@@ -1513,12 +1583,12 @@ footer a:hover { text-decoration: underline; }
         <div id="cum-host"><div class="plot-empty">Load arrival times to plot them.</div></div>
       </div>
       <div style="flex:1 1 280px;min-width:0">
-        <div class="hint">
+        <div class="hint" id="cum-hint">
           The cumulative count rises by one at each arrival. Under a constant arrival rate, it
           follows the straight dashed line; a stretch that climbs more steeply than the line is a
           stretch with a higher rate than the average.
         </div>
-        <div class="hint" style="margin-top:10px">
+        <div class="hint" style="margin-top:10px" id="cum-rug-hint">
           The strip along the bottom is a <strong>rug</strong>: one tick for every arrival, at the
           moment it happened. It is the only view here that shows the raw events rather than a
           summary of them, and it is worth looking at before anything else: a burst appears
@@ -1590,6 +1660,8 @@ footer a:hover { text-decoration: underline; }
 
     <div class="split"><span>Diagnostic checks: exponential interarrivals and Poisson counts</span></div>
 
+    <div class="note quiet" id="a-gaps-off" style="display:none"></div>
+    <div id="a-gaps-blk">
     <div class="plot-hd">The gaps, against the fitted exponential</div>
     <div class="plot-cap" style="text-align:left;margin-bottom:7px">
       To collect this you needed a clock and the moment of every arrival, and the gaps came out of
@@ -1607,6 +1679,7 @@ footer a:hover { text-decoration: underline; }
     <div class="ctrl-row" style="margin-top:9px">
       <button class="btn" id="a-send" type="button">Send the gaps to tab ① &rarr;</button>
       <span class="ctrl-note" id="gaps-note"></span>
+    </div>
     </div>
 
     <div class="plot-hd" style="margin-top:16px">The counts, against the fitted Poisson</div>
@@ -6610,6 +6683,153 @@ function stationarityTest(prof) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────
+   13c. COUNTS RECORDED PER INTERVAL
+   ─────────────────────────────────────────────────────────────────────
+   A tally sheet records how many arrived in each interval and never when.
+   Each recorded interval is { from, to, n }, in time order and not
+   overlapping; a stretch between one interval's end and the next one's
+   start is a break, time when nobody was counting, and so it is no part
+   of the window. Under a constant rate lambda, the count in an interval of
+   width w is Poisson(lambda w), independently of the others, and so every
+   estimate here weights an interval by its own width.
+
+   The intervals can be merged into wider ones but never split: the counts
+   say nothing about when inside its interval an arrival came. */
+var COUNT_TOL = 1e-9;
+/* One column of counts, each an interval of the same width, laid end to
+   end from `start` (0 when not given). */
+function countIntervals(counts, width, start) {
+  if (!(width > 0) || !Number.isFinite(width)) return { ok: false, msg: 'Enter the width of each interval.' };
+  var t0 = Number.isFinite(start) ? start : 0, rows = [], i;
+  for (i = 0; i < counts.length; i++) {
+    var c = counts[i];
+    if (!Number.isInteger(c) || c < 0) return { ok: false, msg: 'Every count must be a whole number 0 or above.' };
+    rows.push({ from: t0 + i * width, to: t0 + (i + 1) * width, n: c });
+  }
+  return { ok: true, rows: rows };
+}
+/* Three aligned columns, row by row. A row missing any of its three cells
+   is refused rather than skipped, as dropping it would leave a break that
+   the reader never recorded. */
+function countIntervalsFromColumns(starts, ends, counts) {
+  var rows = [], i, m = Math.max(starts.length, ends.length, counts.length);
+  for (i = 0; i < m; i++) {
+    var a = starts[i], b = ends[i], c = counts[i];
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c))
+      return { ok: false, msg: 'Row ' + (i + 1) + ' is missing its start, its end, or its count.' };
+    if (!Number.isInteger(c) || c < 0)
+      return { ok: false, msg: 'Row ' + (i + 1) + ': every count must be a whole number 0 or above.' };
+    if (!(b > a)) return { ok: false, msg: 'Row ' + (i + 1) + ' ends at or before it starts.' };
+    rows.push({ from: a, to: b, n: c });
+  }
+  rows.sort(function (p, q) { return p.from - q.from; });
+  for (i = 1; i < rows.length; i++) {
+    var tol = COUNT_TOL * Math.max(1, Math.abs(rows[i].from));
+    if (rows[i].from < rows[i - 1].to - tol)
+      return { ok: false, msg: 'Two intervals overlap (one ends at ' + num(rows[i - 1].to, 6) +
+               ', and the next starts at ' + num(rows[i].from, 6) + '), and so some arrivals may be counted twice.' };
+  }
+  return { ok: true, rows: rows };
+}
+/* The common width of the recorded intervals, or 0 when they differ. */
+function countCommonWidth(iv) {
+  if (!iv.length) return 0;
+  var w = iv[0].to - iv[0].from;
+  for (var i = 1; i < iv.length; i++)
+    if (Math.abs((iv[i].to - iv[i].from) - w) > COUNT_TOL * Math.max(1, w)) return 0;
+  return w;
+}
+/* The rows the rate plot, the table, and the test read, in the shape
+   rateProfile gives. W = 0 keeps the intervals as recorded. A width W
+   merges them on a grid of width W from the first interval's start; an
+   interval that would cross a line of that grid cannot be merged, because
+   its count cannot be divided between the two sides. A merged row's width
+   is the time actually counted inside it, which is less than W where the
+   grid cell runs past the ends or over a break, and such a row is
+   `partial`. A row is `full` when its counts are comparable with every
+   other full row's: the full grid cells when merging, or every interval
+   when they all share one width. */
+function countProfile(iv, W) {
+  if (!iv || !iv.length) return null;
+  var t0 = iv[0].from, t1 = iv[iv.length - 1].to, i, rows = [], breaks = [], counted = 0, total = 0;
+  for (i = 0; i < iv.length; i++) {
+    counted += iv[i].to - iv[i].from; total += iv[i].n;
+    if (i && iv[i].from > iv[i - 1].to + COUNT_TOL * Math.max(1, Math.abs(iv[i].from)))
+      breaks.push([iv[i - 1].to, iv[i].from]);
+  }
+  var common = countCommonWidth(iv);
+  if (!(W > 0) || (common && Math.abs(W - common) <= COUNT_TOL * common)) {
+    for (i = 0; i < iv.length; i++) {
+      var w = iv[i].to - iv[i].from;
+      rows.push({ i: i + 1, from: iv[i].from, to: iv[i].to, n: iv[i].n, width: w,
+                  rate: iv[i].n / w, se: Math.sqrt(iv[i].n) / w, partial: false, full: !!common, members: 1 });
+    }
+    return { ok: true, recorded: true, rows: rows, k: rows.length, width: common || null, t0: t0, t1: t1,
+             n: total, counted: counted, overall: total / counted, breaks: breaks, merged: false };
+  }
+  var maxW = 0;
+  for (i = 0; i < iv.length; i++) maxW = Math.max(maxW, iv[i].to - iv[i].from);
+  if (W < maxW * (1 - COUNT_TOL))
+    return { ok: false, msg: 'finer', minWidth: maxW };
+  var cells = {}, order = [];
+  for (i = 0; i < iv.length; i++) {
+    var b = Math.floor((iv[i].from - t0) / W + COUNT_TOL);
+    var edge = t0 + (b + 1) * W;
+    if (iv[i].to > edge + COUNT_TOL * Math.max(1, Math.abs(edge)))
+      return { ok: false, msg: 'straddle', at: edge, interval: iv[i] };
+    if (!cells[b]) { cells[b] = { b: b, n: 0, w: 0, members: 0, lo: iv[i].from, hi: iv[i].to }; order.push(b); }
+    cells[b].n += iv[i].n; cells[b].w += iv[i].to - iv[i].from; cells[b].members++;
+    cells[b].hi = iv[i].to;
+  }
+  for (i = 0; i < order.length; i++) {
+    var c = cells[order[i]];
+    var part = c.w < W * (1 - 1e-7);
+    rows.push({ i: i + 1, from: Math.max(t0, t0 + c.b * W), to: Math.min(t1, t0 + (c.b + 1) * W), n: c.n,
+                width: c.w, rate: c.n / c.w, se: Math.sqrt(c.n) / c.w, partial: part, full: !part,
+                members: c.members });
+  }
+  return { ok: true, recorded: true, rows: rows, k: rows.length, width: W, t0: t0, t1: t1,
+           n: total, counted: counted, overall: total / counted, breaks: breaks, merged: true };
+}
+/* Is the rate constant? Under one rate, and given the total N, the counts
+   are multinomial with each interval's share of the time counted, and so
+   interval j expects E_j = N w_j / C, and
+
+       X^2 = sum (N_j - E_j)^2 / E_j     is approximately chi-square on k-1.
+
+   With equal widths E_j is the mean count and this is stationarityTest's
+   statistic exactly. Unlike that test, every interval enters: an interval
+   of known width that is shorter than the rest expects proportionally
+   fewer arrivals, and so it is no fake dip. */
+function countDispersionTest(prof) {
+  if (!prof || !prof.ok) return null;
+  var rows = prof.rows, k = rows.length, i;
+  if (k < 3) return { ok: false, msg: 'Too few intervals to test. The test needs at least three.' };
+  var N = prof.n, C = prof.counted;
+  if (!(N > 0)) return { ok: false, msg: 'No arrivals were counted.' };
+  var X2 = 0, minE = Infinity, lo = Infinity, hi = -Infinity;
+  for (i = 0; i < k; i++) {
+    var E = N * rows[i].width / C, d = rows[i].n - E;
+    X2 += d * d / E;
+    minE = Math.min(minE, E);
+    lo = Math.min(lo, rows[i].rate); hi = Math.max(hi, rows[i].rate);
+  }
+  var df = k - 1;
+  return { ok: true, X2: X2, df: df, p: gammaQ(df / 2, X2 / 2), k: k, nbar: N / k, n: N, left: 0,
+           minE: minE, minRate: lo, maxRate: hi };
+}
+/* The single rate, N over the time counted, with Garwood's exact interval
+   for a Poisson count. */
+function countRateMLE(prof, alpha) {
+  if (!prof || !prof.ok || !(prof.counted > 0)) return null;
+  alpha = alpha || 0.05;
+  var N = prof.n, C = prof.counted;
+  return { n: N, T: C, lam: N / C,
+           lo: N > 0 ? chiSqQuantile(alpha / 2, 2 * N) / (2 * C) : 0,
+           hi: chiSqQuantile(1 - alpha / 2, 2 * N + 2) / (2 * C), alpha: alpha };
+}
+
+/* ─────────────────────────────────────────────────────────────────────
    13a. ESTIMATING A CONSTANT RATE, THE TWO EQUIVALENT WAYS
    ─────────────────────────────────────────────────────────────────────
    If the rate really is constant, there are two routes to it that look
@@ -10674,6 +10894,9 @@ var IA = {
   rankAll: rankAll, sortRows: sortRows, bestBy: bestBy,
   interarrivals: interarrivals, rateProfile: rateProfile, stationarityTest: stationarityTest,
   rateMLE: rateMLE, chiSqQuantile: chiSqQuantile,
+  countIntervals: countIntervals, countIntervalsFromColumns: countIntervalsFromColumns,
+  countCommonWidth: countCommonWidth, countProfile: countProfile,
+  countDispersionTest: countDispersionTest, countRateMLE: countRateMLE,
   ARRIVAL_PROCESSES: ARRIVAL_PROCESSES, ARRIVAL_KEYS: ARRIVAL_KEYS,
   validateArrivalParams: validateArrivalParams, generateArrivals: generateArrivals,
   expressions: expressions, withZeroLump: withZeroLump, reproScripts: reproScripts, FIT_NAMES: FIT_NAMES, arenaGamma: arenaGamma,
@@ -10822,6 +11045,19 @@ var SAMPLES = {
     table: "defects,boards\n0,52\n1,84\n2,88\n3,43\n4,20\n5,7\n6,4\n7,1\n8,1", col: 1 },
 };
 var ARRIVAL_SAMPLES = {
+  /* Counts per interval, as a tally sheet records them. Both were drawn
+     from a known rate: the café's has a morning rush near 08:00, and the
+     clinic's has a busy first hour and a quieter afternoon. */
+  tally: { name: "Café tally", mode: "counts", cform: "a", cWidth: 15, cStart: "06:30", tunit: "minutes",
+           unit: "customers counted in each 15 minutes from 06:30 to 11:30", v: [
+    4,3,8,15,26,27,26,30,10,8,5,8,6,5,8,4,5,3,4,3
+  ] },
+  checkins: { name: "Check-ins with a lunch break", mode: "counts", cform: "b", col: 2, cScol: 0, cEcol: 1,
+              tunit: "minutes",
+              unit: "clinic check-ins counted over intervals of 30 and 60 minutes, with no counting from 12:00 to 13:00", v: [
+    "start,end,count", "08:00,08:30,19", "08:30,09:00,16", "09:00,10:00,21", "10:00,11:00,17", "11:00,12:00,20",
+    "13:00,14:00,13", "14:00,15:00,11", "15:00,15:30,8", "15:30,16:00,9", "16:00,17:00,14"
+  ] },
   steady: { name: "Steady arrivals", unit: "about 8 hours of arrival times, in minutes", tunit: "minutes", v: [
     0.34,5.16,6.86,14.64,19.16,20.31,20.67,22.13,23,24.46,26.25,35.87,37.64,41.07,45.96,48.39,
     49.68,55.96,65.91,71.17,74.9,75.58,76.4,87.88,88.28,90.48,99.58,101.82,104.82,109.95,114.03,
@@ -11332,7 +11568,12 @@ var AST = {          /* tab 2 */
   tunitSrc: null,   /* the data source the unit was chosen for           */
   tunitNext: null,  /* the unit a sample brings, applied when it loads    */
   flags: null,      /* the sanity checks from interarrivals()          */
-  truth: null       /* the process the generator last produced, if any */
+  truth: null,      /* the process the generator last produced, if any */
+  /* Counts per interval (mode 'counts'): how each interval is set, by one
+     width ('a') or by start and end columns ('b'), and the intervals read,
+     { from, to, n }, in the data's own unit (cntRaw) and the tab's (cnt). */
+  cform: 'a', cformAuto: true, cWidth: null, cStart: '', cScol: -1, cEcol: -1,
+  cntRaw: null, cnt: null, cntMsg: null
 };
 
 /* ── Data loading, shared by both tabs ─────────────────────────────── */
@@ -15602,12 +15843,14 @@ var A_LOADER = makeLoader({
   file: 'a-file-in', clearBtn: 'a-btn-clear', drop: 'a-drop',
   /* Three arrivals are the floor, and n gaps describe n+1 arrivals, and so two
      gaps clear it. */
-  minN: function () { return AST.mode === 'gaps' ? 2 : 3; },
+  minN: function () { return AST.mode === 'gaps' ? 2 : 3; },   /* three counts, too */
   allowMonotone: true,      /* an increasing column of times is the point here */
   state: function () { return AST; },
   /* Durations go through the duration reader, moments through the clock
      reader; both take the same convention. */
   extract: function (col) {
+    /* A count is a plain number; a clock reading is not one. */
+    if (AST.mode === 'counts') return countColumn(col);
     /* New data start at the mode's own reading, as they start at their own
        unit; re-reading the same data keeps the reading chosen for them. */
     if (AST.src !== AST.tunitSrc || AST.clockAuto) {
@@ -15633,6 +15876,25 @@ var A_LOADER = makeLoader({
     return cv;
   },
   accept: function (cv) {
+    /* Counts are offered only for a column of whole numbers 0 or above, and
+       never chosen for the reader: whole-second gaps and whole-minute times
+       are such columns too. A column that stops qualifying while counts are
+       chosen goes back to being read as arrival times. */
+    var elig = countsEligible();
+    $('a-mode').querySelector('option[value="counts"]').disabled = !elig;
+    /* The note on a move back to arrival times lasts until the next read. */
+    if (!AST.keepModeNote) $('a-mode-note').textContent = '';
+    AST.keepModeNote = false;
+    if (AST.mode === 'counts' && !elig) {
+      AST.mode = 'times'; $('a-mode').value = 'times';
+      AST.clockConv = 'hm'; $('a-clock-conv').value = 'hm';
+      $('a-mode-note').textContent = 'This column is not all whole numbers 0 or above, and so it is read as arrival times.';
+      AST.keepModeNote = true;
+      A_LOADER.useColumn(AST.col, null);
+      return;
+    }
+    if (AST.mode === 'counts') { acceptCounts(cv); return; }
+    AST.cntRaw = AST.cnt = null;
     /* Gaps and timestamps hold the same thing apart from where the zero
        sits, and so a column of durations is turned into arrival times by
        adding it up: the window is taken to open at 0 and the i-th arrival
@@ -15704,6 +15966,7 @@ var A_LOADER = makeLoader({
   },
   clear: function () {
     AST.table = null; AST.times = []; AST.gaps = []; AST.unit = null; AST.rawTimes = null;
+    AST.cntRaw = AST.cnt = null; AST.cntMsg = null;
     AST.flags = null; AST.truth = null;
     $('a-clock-row').style.display = 'none';
     $('a-srcunit-row').style.display = 'none';
@@ -15713,6 +15976,162 @@ var A_LOADER = makeLoader({
     renderArrivals();
   }
 });
+
+/* ── Counts per interval ─────────────────────────────────────────── */
+/* A column read as counts: plain numbers only. */
+function countColumn(col) {
+  var vals = [], skipped = 0;
+  for (var i = 0; i < col.length; i++) {
+    if (String(col[i]).trim() === '') continue;
+    var v = IA.toNum(col[i]);
+    if (Number.isNaN(v)) skipped++; else vals.push(v);
+  }
+  return { values: vals, skipped: skipped, parsed: false, clock: false, elapsed: false };
+}
+/* Whether the selected column could be counts: at least two values, every
+   one a whole number 0 or above, and no cell that is not a number. */
+function countsEligible() {
+  var t = AST.table;
+  if (!t || !t.cols.length || AST.col >= t.cols.length) return false;
+  var col = t.cols[AST.col], n = 0;
+  for (var i = 0; i < col.length; i++) {
+    if (String(col[i]).trim() === '') continue;
+    var v = IA.toNum(col[i]);
+    if (!Number.isInteger(v) || v < 0) return false;
+    n++;
+  }
+  return n >= 2;
+}
+/* A start or end: a time of day (minutes past midnight) or a plain number. */
+function readCountTime(cell) {
+  var c = String(cell === undefined ? '' : cell).trim();
+  if (c === '') return { v: NaN, clock: false, blank: true };
+  var m = IA.toClockMinutes(c);
+  if (!Number.isNaN(m)) return { v: m, clock: true };
+  return { v: IA.toNum(c), clock: false };
+}
+/* The start and end columns a table's headers suggest, or the first two
+   other columns. */
+function guessCountColumns() {
+  var t = AST.table, names = t.names, s = -1, e = -1, i;
+  for (i = 0; i < names.length; i++) {
+    if (i === AST.col) continue;
+    if (s < 0 && /start|from|begin|open/i.test(names[i])) s = i;
+    else if (e < 0 && /end|to\b|stop|until|close|finish/i.test(names[i])) e = i;
+  }
+  return { s: s, e: e, named: s >= 0 && e >= 0 };
+}
+/* Fills the start and end pickers and shows the controls for the chosen
+   form. A table whose headers name a start and an end opens on them. */
+function syncCountForm() {
+  var t = AST.table, many = t && t.cols.length >= 3;
+  if (AST.cformAuto) {
+    var gs = many ? guessCountColumns() : { named: false };
+    AST.cform = gs.named ? 'b' : 'a';
+    if (gs.named) { AST.cScol = gs.s; AST.cEcol = gs.e; }
+    AST.cformAuto = false;
+  }
+  if (!many) AST.cform = 'a';
+  $('a-cnt-form').value = AST.cform;
+  $('a-cnt-form').querySelector('option[value="b"]').disabled = !many;
+  $('a-cnt-a').style.display = AST.cform === 'a' ? '' : 'none';
+  $('a-cnt-b').style.display = AST.cform === 'b' ? '' : 'none';
+  if (AST.cform === 'b') {
+    var others = [];
+    for (var i = 0; i < t.cols.length; i++) if (i !== AST.col) others.push(i);
+    if (others.indexOf(AST.cScol) < 0) AST.cScol = others[0];
+    if (others.indexOf(AST.cEcol) < 0 || AST.cEcol === AST.cScol) AST.cEcol = others[others[0] === AST.cScol ? 1 : 0];
+    ['a-cnt-scol', 'a-cnt-ecol'].forEach(function (id) {
+      var sel = $(id); sel.innerHTML = '';
+      others.forEach(function (j) {
+        var o = document.createElement('option'); o.value = String(j); o.textContent = t.names[j];
+        sel.appendChild(o);
+      });
+    });
+    $('a-cnt-scol').value = String(AST.cScol);
+    $('a-cnt-ecol').value = String(AST.cEcol);
+  } else {
+    if (document.activeElement !== $('a-cnt-w')) $('a-cnt-w').value = AST.cWidth > 0 ? IA.num(AST.cWidth, 10) : '';
+    if (document.activeElement !== $('a-cnt-t0')) $('a-cnt-t0').value = AST.cStart;
+  }
+}
+/* Reads the counts and their intervals. Times of day are minutes past
+   midnight, and a width given with them is in minutes too; plain numbers
+   are in the unit stated for them. */
+function acceptCounts(cv) {
+  var t = AST.table, res, clock = false, i;
+  syncCountForm();
+  if (AST.cform === 'b') {
+    var sc = t.cols[AST.cScol] || [], ec = t.cols[AST.cEcol] || [], cc = t.cols[AST.col] || [];
+    var S = [], E = [], C = [], nClock = 0, nPlain = 0;
+    for (i = 0; i < Math.max(sc.length, ec.length, cc.length); i++) {
+      var a = readCountTime(sc[i]), b = readCountTime(ec[i]), c = String(cc[i] === undefined ? '' : cc[i]).trim();
+      if (a.blank && b.blank && c === '') continue;
+      S.push(a.v); E.push(b.v); C.push(c === '' ? NaN : IA.toNum(c));
+      [a, b].forEach(function (x) { if (!x.blank) { if (x.clock) nClock++; else nPlain++; } });
+    }
+    if (nClock && nPlain) res = { ok: false, msg: 'The start and end columns mix times of day with plain numbers. Write them all one way.' };
+    else { clock = nClock > 0; res = IA.countIntervalsFromColumns(S, E, C); }
+  } else {
+    var st = readCountTime(AST.cStart);
+    if (!st.blank && Number.isNaN(st.v)) res = { ok: false, msg: 'The start "' + AST.cStart + '" is neither a number nor a time of day.' };
+    else { clock = !st.blank && st.clock; res = IA.countIntervals(cv.values, AST.cWidth, st.blank ? 0 : st.v); }
+  }
+  AST.cntRaw = res.ok ? res.rows : null;
+  AST.cntMsg = res.ok ? null : res.msg;
+  AST.times = []; AST.gaps = []; AST.rawTimes = null; AST.flags = null;
+  AST.clock = clock;
+  var newSrc = AST.src !== AST.tunitSrc;
+  if (newSrc) { AST.tunitChosen = false; if (!clock) AST.srcUnit = AST.tunitNext || 'other'; }
+  AST.clockKnown = clock;
+  var base = baseUnit();
+  if (base === 'other') AST.tunit = 'other';
+  else if (newSrc && AST.tunitNext) AST.tunit = AST.tunitNext;
+  else if (!AST.tunitChosen || AST.tunit === 'other')
+    AST.tunit = clock && AST.cntRaw ? autoTimeUnit(AST.cntRaw.map(function (r) { return r.from; })) : base;
+  scaleCounts();
+  AST.tunitSrc = AST.src; AST.tunitNext = null;
+  syncUnitControl();
+  $('a-clock-row').style.display = 'none';
+  $('a-srcunit-row').style.display = clock ? 'none' : 'flex';
+  $('a-cnt-wunit').textContent = clock ? 'minutes'
+    : AST.srcUnit === 'other' ? 'time units' : A_TUNITS[AST.srcUnit].many;
+  AST.ladderSpan = null;
+  renderArrivals();
+}
+/* The recorded intervals in the tab's time unit. */
+function scaleCounts() {
+  var f = unitFactor();
+  AST.cnt = AST.cntRaw ? AST.cntRaw.map(function (r) { return { from: r.from * f, to: r.to * f, n: r.n }; }) : null;
+}
+/* The window the width controls divide: from the first arrival to the
+   last, or from the first interval's start to the last one's end. */
+function aSpan() {
+  if (AST.mode === 'counts') return AST.cnt && AST.cnt.length ? AST.cnt[AST.cnt.length - 1].to - AST.cnt[0].from : 0;
+  var t = AST.times;
+  return t.length > 1 ? t[t.length - 1] - t[0] : 0;
+}
+/* The widths counts can be merged to. With one common width, its
+   multiples; otherwise 0 (the intervals as recorded) and the round widths
+   of widthLadder that no interval crosses. Never narrower than recorded. */
+function countLadder(iv, maxK) {
+  var common = IA.countCommonWidth(iv), span = iv[iv.length - 1].to - iv[0].from, out = [], i;
+  if (common) {
+    for (var m = 1; m * common <= span / 2 * (1 + 1e-9) || m === 1; m++) {
+      var W = Number((m * common).toPrecision(12)), pr = IA.countProfile(iv, W);
+      if (pr && pr.ok && (pr.k >= 2 || m === 1)) out.push(W);
+      if (out.length >= 60) break;
+    }
+  } else {
+    out.push(0);
+    var cand = widthLadder(span, maxK);
+    for (i = 0; i < cand.length; i++) {
+      var p2 = IA.countProfile(iv, cand[i]);
+      if (p2 && p2.ok && p2.merged && p2.k >= 2) out.push(cand[i]);
+    }
+  }
+  return out.length ? out : [common || 0];
+}
 
 /* The interval widths the slider can take: every one a number a person
    would actually choose, and every slider position a different one. The
@@ -15761,11 +16180,17 @@ function defaultWidthIdx(ladder, span, k) {
   return best;
 }
 
-/* The controls for the two widths, by their element ids' prefixes. */
-var A_WIDTH_IDS = { rate: 'a-width', count: 'a-cwidth' };
-function aWidthSay(which, msg) { $(A_WIDTH_IDS[which] + '-msg').textContent = msg || ''; }
+/* The controls for the two widths, by their element ids' prefixes. The
+   rate width has two, in section 3 and on the first look at the data, so
+   that the bars there are always the intervals the rate is estimated on. */
+var A_WIDTH_IDS = { rate: ['a-width', 'a-rwidth'], count: ['a-cwidth'] };
+function aWidthSay(which, msg) {
+  A_WIDTH_IDS[which].forEach(function (id) { $(id + '-msg').textContent = msg || ''; });
+}
 
 function renderArrivals() {
+  syncModeUi();
+  if (AST.mode === 'counts') { renderCounts(); return; }
   var t = AST.times;
   var set = function (id, v) { $(id).textContent = v; };
   $('a-btn-dl').disabled = !t || !t.length;
@@ -15783,10 +16208,7 @@ function renderArrivals() {
     $('gaps-note').textContent = '';
     $('nonstat-out').innerHTML = '';
     $('nonstat-peek').innerHTML = '';
-    ['a-width', 'a-cwidth'].forEach(function (id) {
-      $(id + '-val').value = ''; $(id + '-unit').textContent = '';
-    });
-    $('a-width-hint').textContent = '';
+    aEmptyExtras();
     $('a-kind').innerHTML = 'Load some arrival times to begin. This tab expects the moment each ' +
       'customer arrived; it works out the gaps between them for you.';
     return;
@@ -15877,6 +16299,7 @@ function renderArrivals() {
   AST.cprof = IA.rateProfile(t, syncWidth('count', ladders.count), t0, t1);
   showWidthCount('rate', AST.prof);
   showWidthCount('count', AST.cprof);
+  drawRaw();
   drawCumulative();
   drawRate();
   renderRateTable();
@@ -15887,6 +16310,187 @@ function renderArrivals() {
   drawCounts();
   armPlotDownloads();
 }
+/* The parts of the tab that differ between arrival times and counts. */
+var A_TEXT0 = null;
+function syncModeUi() {
+  var counts = AST.mode === 'counts';
+  if (!A_TEXT0) A_TEXT0 = { cum: $('cum-hint').innerHTML, dl: $('a-btn-dl').textContent };
+  $('a-cnt-row').style.display = counts ? '' : 'none';
+  $('a-st-n-lbl').textContent = counts ? 'Arrivals counted' : 'Arrivals';
+  $('a-st-gap-lbl').textContent = counts ? 'Intervals' : 'Mean gap';
+  $('a-st-cv-lbl').innerHTML = counts ? 'Time counted' : 'Gap <span class="lit">cv</span>';
+  $('cum-hint').innerHTML = counts
+    ? 'The cumulative count rises by each interval\'s count, drawn as a straight line across the ' +
+      'interval because the counts do not say when inside it the arrivals came. Under a constant ' +
+      'arrival rate, it follows the dashed line, which rises at the overall rate and stays level ' +
+      'across any break when nobody was counting.'
+    : A_TEXT0.cum;
+  $('cum-rug-hint').style.display = counts ? 'none' : '';
+  $('a-btn-dl').textContent = counts ? 'Download the counts (CSV)' : A_TEXT0.dl;
+  $('a-gaps-blk').style.display = counts ? 'none' : '';
+  $('a-gaps-off').style.display = counts ? '' : 'none';
+  $('a-gaps-off').innerHTML = counts
+    ? '<strong>The gaps need arrival times.</strong> Counts say how many arrived in each interval ' +
+      'but not when, and so there are no gaps between arrivals to plot, no exponential to fit to ' +
+      'them, and nothing to send to <a class="tab-link" href="#fit" data-tab="fit">tab ①</a>. The ' +
+      'counts below test the same constant rate from the other end. Recording the moment of each ' +
+      'arrival instead keeps every option open: the gaps, the exponential, and intervals of any ' +
+      'width, including ones finer than a tally sheet\'s.'
+    : '';
+}
+/* What every empty state clears besides the plots of its own. */
+function aEmptyExtras() {
+  ['a-width', 'a-rwidth', 'a-cwidth'].forEach(function (id) {
+    $(id + '-val').value = ''; $(id + '-unit').textContent = '';
+  });
+  $('a-width-hint').textContent = '';
+  $('raw-host').innerHTML = '<div class="plot-empty">Load arrival times to plot them.</div>';
+  $('raw-note').innerHTML = '';
+}
+
+/* Tab ② for counts per interval: the same sections, built from the
+   recorded intervals rather than from arrival times. */
+function renderCounts() {
+  var iv = AST.cnt, set = function (id, v) { $(id).textContent = v; };
+  $('a-btn-dl').disabled = !iv;
+  if (!iv || iv.length < 3) {
+    ['a-st-n', 'a-st-t0', 'a-st-t1', 'a-st-rate', 'a-st-gap', 'a-st-cv'].forEach(function (k) { set(k, '—'); });
+    ['cum-host', 'rate-host', 'rate-mle', 'counts-host'].forEach(function (id) {
+      $(id).innerHTML = '<div class="plot-empty">Load counts per interval.</div>';
+    });
+    ['rate-tbl', 'counts-note', 'nonstat-out', 'nonstat-peek'].forEach(function (id) { $(id).innerHTML = ''; });
+    $('rate-more').textContent = '';
+    aEmptyExtras();
+    AST.prof = AST.cprof = null;
+    $('a-kind').innerHTML = AST.cntMsg
+      ? '<div class="note warn"><strong>' + esc(AST.cntMsg) + '</strong></div>'
+      : 'Load counts per interval to begin: at least three of them.';
+    return;
+  }
+  var t0 = iv[0].from, t1 = iv[iv.length - 1].to, span = t1 - t0;
+  var base = IA.countProfile(iv, 0);
+  set('a-st-n', String(base.n));
+  set('a-st-t0', fmtTime(t0));
+  set('a-st-t1', fmtTime(t1));
+  set('a-st-rate', fmt(base.overall, 4) + ' /' + A_TUNITS[AST.tunit].card);
+  set('a-st-gap', String(iv.length));
+  set('a-st-cv', fmt(base.counted, 4));
+  var nb = base.breaks.length, common = IA.countCommonWidth(iv);
+  $('a-kind').innerHTML =
+    (AST.unit ? '<div style="margin-bottom:6px">These are ' + esc(AST.unit) + '.</div>' : '') +
+    '<strong>' + base.n + ' arrivals counted in ' + iv.length + ' intervals' +
+    (common ? ' of ' + fmt(common, 4) + ' ' + unitAmount(common) : ' of differing widths') +
+    ', over ' + fmt(base.counted, 4) + ' ' + unitLong() + ' of counting' +
+    (nb ? ' (' + nb + ' break' + (nb === 1 ? '' : 's') + ' when nobody was counting)' : '') + '.</strong> ' +
+    'Counts say how many arrived in each interval but not when, and so this tab can estimate the ' +
+    'rate in each interval, merge intervals into wider ones, and test whether the rate is ' +
+    'constant, but it cannot split an interval, show the gaps between arrivals, or fit an ' +
+    'exponential to them. Recording the moment of each arrival keeps every option open.';
+
+  var ladders = { rate: countLadder(iv, 60), count: countLadder(iv, 100000) };
+  var key = 'c' + span;
+  if (AST.ladderSpan !== key) {
+    AST.ladderSpan = key;
+    /* Counts open as recorded, or at their common width. */
+    AST.widths.rate = { idx: 0, custom: null };
+    AST.widths.count = { idx: 0, custom: null };
+  }
+  AST.prof = IA.countProfile(iv, syncWidth('rate', ladders.rate));
+  AST.cprof = IA.countProfile(iv, syncWidth('count', ladders.count));
+  showWidthCount('rate', AST.prof);
+  showWidthCount('count', AST.cprof);
+  drawRaw();
+  drawCumulative();
+  drawRate();
+  renderRateTable();
+  renderStationarity();
+  renderRateMLE();
+  drawCounts();
+  armPlotDownloads();
+}
+
+/* ── The first look at the data ──────────────────────────────────────
+   Bars of the number of arrivals in each interval, at the rate's width,
+   before any model is fitted, with a rug of the arrival times beneath
+   them when there are any. An interval shorter than the rest (the stub at
+   the end of a window read off the data, or a merged cell that runs past
+   the counting) holds a count that is not comparable with theirs, and so
+   it is drawn unfilled and labeled. */
+function drawRaw() {
+  var prof = AST.prof, host = $('raw-host'), note = $('raw-note');
+  if (!prof || prof.ok === false) {
+    host.innerHTML = '<div class="plot-empty">Load arrival times to plot them.</div>';
+    note.innerHTML = '';
+    return;
+  }
+  var counts = AST.mode === 'counts', rows = prof.rows, i, ymax = 0;
+  var isPart = function (r) { return counts ? r.partial : r.width < prof.width * 0.999; };
+  var nItems = 1 + (rows.some(isPart) ? 1 : 0) + (counts && prof.breaks && prof.breaks.length ? 1 : 0);
+  for (i = 0; i < rows.length; i++) ymax = Math.max(ymax, rows[i].n);
+  /* Room above the tallest bar for the legend, a row per entry. */
+  var RUG = counts ? 0 : 0.12, yTop = Math.max(1, ymax) * (1.06 + 0.08 * nItems), yLo = -RUG * yTop;
+  var P = Plot(440, counts ? 300 : 332, { l: 52, r: 12, t: 12, b: counts ? 46 : 58 })
+    .domain(prof.t0, prof.t1, yLo, yTop);
+  var xt = tickPair(prof.t0, prof.t1, 6), yt = niceCountTicks(yTop, 5);
+  P.frame().axes(xt.ticks, yt, AST.clock ? fmtTime : xt.fmt, function (v) { return String(Math.round(v)); },
+                 counts ? undefined : 27);
+  var breaks = counts && prof.breaks ? prof.breaks : [];
+  for (i = 0; i < breaks.length; i++) {
+    P.rect(breaks[i][0], 0, breaks[i][1], yTop, 'var(--grid)');
+  }
+  var nPart = 0;
+  for (i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (isPart(r)) {
+      nPart++;
+      P.rect(r.from, 0, r.to, r.n, '#ffffff', 'var(--obs)');
+      P.text(0.5 * (r.from + r.to), r.n + yTop * 0.025, 'partial', { anchor: 'middle', size: 9 });
+    } else P.rect(r.from, 0, r.to, r.n, 'var(--obs-fill)', 'var(--obs)');
+  }
+  if (!counts) {
+    var t = AST.times, skip = AST.flags && AST.flags.fromGaps ? 1 : 0;
+    P.rect(prof.t0, yLo, prof.t1, 0, 'var(--chart-bg)');
+    P.seg(prof.t0, 0, prof.t1, 0, 'var(--border)', 1);
+    var rugTop = -0.18 * RUG * yTop, rugBot = -0.86 * RUG * yTop, rug = [], tArr = t.slice(skip);
+    for (i = skip; i < t.length; i++) {
+      rug.push('<line x1="' + P.X(t[i]).toFixed(2) + '" y1="' + P.Y(rugTop).toFixed(1) +
+               '" x2="' + P.X(t[i]).toFixed(2) + '" y2="' + P.Y(rugBot).toFixed(1) +
+               '" stroke="var(--obs)" stroke-width="1" stroke-opacity="0.45"/>');
+    }
+    P.add(rug.join(''));
+    P.record({ kind: 'segments', x0: tArr, x1: tArr.slice(), y0: tArr.map(function () { return rugBot; }),
+               y1: tArr.map(function () { return rugTop; }), color: 'var(--obs)', width: 1, label: 'one tick per arrival' });
+    P.text(P.mL, P.mT + P.ph + 11, 'rug: one tick per arrival', { raw: true, size: 9.5, fill: 'var(--muted)' });
+  }
+  var legend = [{ mark: 'box', color: 'var(--obs-fill)', stroke: 'var(--obs)', label: 'arrivals in the interval' }];
+  if (nPart) legend.push({ mark: 'box', color: '#ffffff', stroke: 'var(--obs)', label: 'partial interval, not comparable' });
+  if (breaks.length) legend.push({ mark: 'box', color: 'var(--grid)', label: 'not counted' });
+  P.labels(AST.clock ? 'Clock time' : withUnit('Time'), 'Arrivals in the interval');
+  P.legend(P.mL + 10, P.mT + 14, legend);
+  host.innerHTML = P.svg('Arrivals counted in each interval',
+    'Bar chart of the number of arrivals in each interval' + (counts ? '' : ', with a rug of the arrival times'));
+  var w = prof.width;
+  note.innerHTML = counts
+    ? 'Each bar is ' + (prof.merged ? 'the arrivals counted in one interval of width ' +
+        '<span class="lit">w</span> = ' + fmt(w, 4) + ' ' + unitAmount(w) + ', merged from the intervals you recorded'
+        : 'one count as you recorded it') +
+      ', on the same intervals as the rate in section 3. There is no rug: counts do not say when ' +
+      'inside an interval each arrival came, and for the same reason the intervals can be merged ' +
+      'into wider ones but never split into finer ones.' +
+      (prof.merged || IA.countCommonWidth(AST.cnt) ? ''
+        : ' Your intervals differ in width, and so a wider bar holds more arrivals for no reason ' +
+          'but its width; section 3 divides each count by its own width.') +
+      (nPart ? ' An unfilled bar covers less counting time than the rest, at an end or beside a ' +
+        'break, and so its count is not comparable with theirs; its rate in section 3 is.' : '')
+    : 'Each bar counts the arrivals in one interval of width <span class="lit">w</span> = ' + fmt(w, 4) +
+      ' ' + unitAmount(w) + ', the same intervals as the rate in section 3, and the rug underneath ' +
+      'has one tick per arrival, at the moment it came. This is the data before any model: a tall ' +
+      'bar is a busy stretch, and a crowd of ticks under it shows when inside the interval the ' +
+      'arrivals came.' +
+      (nPart ? ' The last interval is shorter than the rest, and so its count is not comparable ' +
+        'with theirs; it is drawn unfilled and labeled partial.' : '');
+}
+
 /* The width one control stands at, with the control brought into line.
    The slider offers round widths that suit the span; the box beside it
    takes any width at all. The ladder is derived from the data, and so on a
@@ -15895,11 +16499,8 @@ function renderArrivals() {
    model uses -- can simply type 60. The slider then parks at its nearest
    rung rather than pretending to be the source of the value. */
 function syncWidth(which, ladder) {
-  var st = AST.widths[which], id = A_WIDTH_IDS[which], w;
+  var st = AST.widths[which], w;
   st.idx = Math.max(0, Math.min(ladder.length - 1, st.idx));
-  var sl = $(id);
-  sl.min = '0';
-  sl.max = String(ladder.length - 1);
   if (st.custom && st.custom > 0) {
     w = st.custom;
     var near = 0, nd = Infinity;
@@ -15911,9 +16512,15 @@ function syncWidth(which, ladder) {
   } else {
     w = ladder[st.idx];
   }
-  sl.value = String(st.idx);
-  var wv = $(id + '-val');
-  if (document.activeElement !== wv) wv.value = IA.num(w, 8);
+  /* A width of 0 keeps counts as recorded, intervals of differing widths. */
+  A_WIDTH_IDS[which].forEach(function (id) {
+    var sl = $(id), wv = $(id + '-val');
+    sl.min = '0';
+    sl.max = String(ladder.length - 1);
+    sl.value = String(st.idx);
+    wv.placeholder = w ? '' : '\u2014';
+    if (document.activeElement !== wv) wv.value = w ? IA.num(w, 8) : '';
+  });
   return w;
 }
 /* The width's unit, and the number of intervals it makes. With no clock
@@ -15922,12 +16529,23 @@ function syncWidth(which, ladder) {
    short final stub would read as a quiet one), and so the counting
    interval reports those. */
 function showWidthCount(which, prof) {
-  var k = which === 'count'
-    ? prof.rows.filter(function (r) { return r.width >= prof.width * 0.999; }).length
-    : prof.rows.length;
-  $(A_WIDTH_IDS[which] + '-unit').textContent =
-    unitAmount(prof.width) +
-    '  (' + k + ' interval' + (k === 1 ? '' : 's') + ')';
+  var k = !prof || prof.ok === false ? 0
+    : which === 'count' ? fullRows(prof).length : prof.rows.length;
+  var txt = !prof || prof.ok === false ? ''
+    : (prof.width ? unitAmount(prof.width) : 'as recorded') + '  (' + k + ' interval' + (k === 1 ? '' : 's') + ')';
+  A_WIDTH_IDS[which].forEach(function (id) { $(id + '-unit').textContent = txt; });
+}
+/* The rows whose counts are comparable: every interval of the full width.
+   Read off arrival times, that leaves out the short stub at the end; for
+   counts, the profile marks them itself. */
+function fullRows(prof) {
+  if (!prof || prof.ok === false) return [];
+  return prof.rows.filter(function (r) { return prof.recorded ? r.full : r.width >= prof.width * 0.999; });
+}
+/* The dispersion test for whichever kind of data the tab holds. */
+function aTest(prof) {
+  if (!prof || prof.ok === false) return null;
+  return prof.recorded ? IA.countDispersionTest(prof) : IA.stationarityTest(prof);
 }
 /* The stated time unit, as the tab writes it: after "per" or "/", after
    an amount, spelled out in a sentence, and in the narrow summary card,
@@ -15990,6 +16608,7 @@ function fmtTime(v) {
 }
 
 function drawCumulative() {
+  if (AST.mode === 'counts') { drawCumulativeCounts(); return; }
   var t = AST.times, n = t.length, i;
   var t0 = t[0], t1 = t[n - 1];
   /* Durations were added up from an origin at 0 that is not an arrival,
@@ -16051,6 +16670,44 @@ function drawCumulative() {
     'and a rug showing each individual arrival along the bottom');
 }
 
+/* The cumulative count for counts per interval: known only at the end of
+   each interval, and joined across it by a straight line. A break when
+   nobody was counting is left empty, and the constant-rate line rises
+   only over the time counted. */
+function drawCumulativeCounts() {
+  var iv = AST.cnt, base = IA.countProfile(iv, 0), lam = base.overall, i;
+  var t0 = base.t0, t1 = base.t1, N = base.n, yTop = Math.max(1, N) * 1.03;
+  var P = Plot(440, 300, { l: 52, r: 12, t: 12, b: 46 }).domain(t0, t1, 0, yTop);
+  var xt = tickPair(t0, t1, 6), yt = tickPair(0, Math.max(1, N), 5);
+  P.frame().axes(xt.ticks, yt.ticks, AST.clock ? fmtTime : xt.fmt, yt.fmt);
+  for (i = 0; i < base.breaks.length; i++) {
+    var b = base.breaks[i];
+    P.rect(b[0], 0, b[1], yTop, 'var(--grid)');
+  }
+  var cum = 0, ref = 0, runs = [], run = null, refPts = [[t0, 0]];
+  for (i = 0; i < iv.length; i++) {
+    if (!run || iv[i].from > iv[i - 1].to + 1e-9 * Math.max(1, Math.abs(iv[i].from))) {
+      run = [[iv[i].from, cum]]; runs.push(run);
+      refPts.push([iv[i].from, ref]);
+    }
+    cum += iv[i].n; ref += lam * (iv[i].to - iv[i].from);
+    run.push([iv[i].to, cum]);
+    refPts.push([iv[i].to, ref]);
+  }
+  P.line(refPts, 'var(--alt)', 1.8, '6 4');
+  for (i = 0; i < runs.length; i++) P.line(runs[i], 'var(--obs)', 1.8);
+  P.dots(runs.reduce(function (a, r) { return a.concat(r.slice(1)); }, []), 'var(--obs)', 2.4);
+  P.labels(AST.clock ? 'Clock time' : withUnit('Time'), 'Arrivals counted so far');
+  var legend = [
+    { mark: 'line', color: 'var(--obs)', width: 1.8, label: 'your counts, at each interval\'s end' },
+    { mark: 'line', color: 'var(--alt)', width: 1.8, dash: '6 4', label: 'constant rate' }
+  ];
+  if (base.breaks.length) legend.push({ mark: 'box', color: 'var(--grid)', label: 'not counted' });
+  P.legend(P.mL + 12, P.mT + 14, legend);
+  $('cum-host').innerHTML = P.svg('Cumulative arrivals counted over time',
+    'Cumulative count of arrivals at the end of each recorded interval against time, with a constant-rate reference line');
+}
+
 function drawRate() {
   var prof = AST.prof;
   if (!prof) { $('rate-host').innerHTML = '<div class="plot-empty">Load arrival times.</div>'; return; }
@@ -16067,6 +16724,10 @@ function drawRate() {
     .domain(prof.t0, prof.t1, 0, ymax * 1.1);
   var xt = tickPair(prof.t0, prof.t1, 5), yt = tickPair(0, ymax * 1.1, 5);
   P.frame().axes(xt.ticks, yt.ticks, AST.clock ? fmtTime : xt.fmt, yt.fmt);
+  var breaks = prof.recorded && prof.breaks ? prof.breaks : [];
+  for (i = 0; i < breaks.length; i++) {
+    P.rect(breaks[i][0], 0, breaks[i][1], ymax * 1.1, 'var(--grid)');
+  }
   for (i = 0; i < rows.length; i++) {
     P.rect(rows[i].from, 0, rows[i].to, rows[i].rate, 'var(--obs-fill)', 'var(--obs)');
     /* One standard error either way: an interval holding four arrivals
@@ -16092,8 +16753,20 @@ function drawRate() {
     P.line(curve, 'var(--fit)', 2.2);
     legend.push({ mark: 'line', color: 'var(--fit)', label: 'true λ(t) that generated these' });
   }
+  if (breaks.length) legend.push({ mark: 'box', color: 'var(--grid)', label: 'not counted' });
   P.labels(AST.clock ? 'Clock time' : withUnit('Time'), 'Arrivals per ' + unitWord());
   P.legend(P.mL + 10, P.mT + 14, legend);
+  if (prof.recorded) {
+    $('rate-host').innerHTML = P.svg('Estimated arrival rate in each interval',
+      'Step plot of the estimated arrival rate in each interval, with the single-rate line marked') +
+      '<div class="plot-cap" style="text-align:left">Each bar is that interval\'s own estimate, ' +
+      '<span class="mono">λ̂ⱼ = Nⱼ/wⱼ</span>, its count over the time counted in it, and each whisker ' +
+      'is ±1 standard error, <span class="mono">√Nⱼ/wⱼ</span>. Dividing by each interval\'s own width ' +
+      'makes intervals of different widths comparable. The dashed line is <span class="mono">N/T</span>, ' +
+      'every arrival counted over all the time counted' + (breaks.length ? ', breaks left out' : '') +
+      ', which is the single number section 4 estimates.</div>';
+    return;
+  }
   $('rate-host').innerHTML = P.svg('Estimated arrival rate in each interval',
     'Step plot of the estimated arrival rate in each interval, with the single-rate line marked') +
     '<div class="plot-cap" style="text-align:left">Each bar is that interval\'s own estimate, ' +
@@ -16140,13 +16813,18 @@ function rateTableMore() {
 function renderRateTable() {
   var prof = AST.prof;
   if (!prof) { $('rate-tbl').innerHTML = ''; $('rate-more').textContent = ''; return; }
+  /* Counts carry the time counted in each row, which a merged row beside a
+     break, or a row of its own recorded width, does not share. */
+  var cw = !!prof.recorded;
   var h = '<table class="tbl"><thead><tr><th>#</th><th>From</th><th>To</th>' +
+          (cw ? '<th class="num">Counted</th>' : '') +
           '<th class="num">Arrivals</th><th class="num">Rate</th></tr></thead><tbody>';
   for (var i = 0; i < prof.rows.length; i++) {
     var r = prof.rows[i];
     h += '<tr><td class="num">' + r.i + '</td><td class="mono" style="font-size:.75rem">' +
          fmtTime(r.from) + '</td><td class="mono" style="font-size:.75rem">' + fmtTime(r.to) +
-         '</td><td class="num">' + r.n + '</td><td class="num">' + fmt(r.rate, 4) + '</td></tr>';
+         '</td>' + (cw ? '<td class="num">' + fmt(r.width, 4) + '</td>' : '') +
+         '<td class="num">' + r.n + '</td><td class="num">' + fmt(r.rate, 4) + '</td></tr>';
   }
   h += '</tbody></table>';
   $('rate-tbl').innerHTML = h;
@@ -16169,7 +16847,7 @@ function pText(p) {
    section 2 asks the same question of the cumulative plot, and so it gets
    the answer in one line with a pointer to the full report. */
 function renderStationarity() {
-  var prof = AST.prof, st = IA.stationarityTest(prof), host = $('nonstat-out'), peek = $('nonstat-peek');
+  var prof = AST.prof, st = aTest(prof), host = $('nonstat-out'), peek = $('nonstat-peek');
   if (!st) { host.innerHTML = peek.innerHTML = ''; return; }
   if (!st.ok) {
     host.innerHTML = '<div class="note quiet">' + esc(st.msg) + '</div>';
@@ -16187,6 +16865,7 @@ function renderStationarity() {
         'finds no more spread between intervals than one rate allows (' + pText(st.p) + '). Section 4 ' +
         'estimates that single rate.') +
     '</div>';
+  if (prof.recorded) { host.innerHTML = countTestReport(prof, st); return; }
   var last = prof.rows[prof.rows.length - 1];
   host.innerHTML = '<div class="note' + (reject ? '' : ' quiet') + '">' +
     '<strong>' + (reject ? 'The arrival rate is not constant.' : 'No evidence that the rate changes.') +
@@ -16217,11 +16896,41 @@ function renderStationarity() {
     '</div>';
 }
 
+/* The dispersion test as it reads for counts per interval, every interval
+   expecting arrivals in proportion to its own width. */
+function countTestReport(prof, st) {
+  var reject = st.p < 0.05, uw = unitWord();
+  return '<div class="note' + (reject ? '' : ' quiet') + '">' +
+    '<strong>' + (reject ? 'The arrival rate is not constant.' : 'No evidence that the rate changes.') +
+    '</strong> Under a constant rate, the count in each interval is Poisson with mean equal to the ' +
+    'overall rate times that interval\'s own width. The test uses all ' + st.k + ' intervals ' +
+    (prof.merged ? 'of the table (merged to <span class="lit">w</span> = ' + fmt(prof.width, 4) + ' ' + unitAmount(prof.width) + ')'
+                 : 'as you recorded them') +
+    ', which hold ' + st.n + ' arrivals over ' + fmt(prof.counted, 4) + ' ' + unitLong() +
+    ' of counting. Interval <span class="lit">j</span> of width <span class="lit">wⱼ</span> expects ' +
+    '<span class="mono">Eⱼ = N wⱼ/T</span> of them, and the spread gives ' +
+    '<span class="mono">X² = Σ(Nⱼ − Eⱼ)²/Eⱼ = ' + fmt(st.X2, 4) + '</span> on ' + st.df +
+    ' degrees of freedom, <span class="mono">' + pText(st.p) + '</span>. ' +
+    (st.minE < 5
+      ? '<em>The smallest interval expects only ' + fmt(st.minE, 3) + ' arrivals, which is thin for a ' +
+        'chi-square approximation. Merge intervals into wider ones before believing this p-value.</em> '
+      : '') +
+    'The interval rates run from ' + fmt(st.minRate, 4) + ' to ' + fmt(st.maxRate, 4) + ' per ' + uw +
+    ', against ' + fmt(prof.overall, 4) + ' for all the time counted' +
+    (reject
+      ? ', far more spread than a constant rate could explain. Use the rate table above in a model.'
+      : ', about the spread a constant rate gives by chance, and so the single rate in section 4 ' +
+        'describes the whole time counted. Merge the intervals into wider ones and look again ' +
+        'before you settle: a peak can hide inside one interval, and wider ones cannot reveal it.') +
+    '</div>';
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    TAB ② SECTION 4: ESTIMATING THE RATE
    ═══════════════════════════════════════════════════════════════════ */
 function renderRateMLE() {
   var host = $('rate-mle');
+  if (AST.mode === 'counts') { renderCountRateMLE(); return; }
   var r = AST.times.length >= 2 ? IA.rateMLE(AST.times) : null;
   if (!r) { host.innerHTML = '<div class="plot-empty">Load arrival times.</div>'; return; }
   var st = IA.stationarityTest(AST.prof);
@@ -16296,6 +17005,35 @@ function renderRateMLE() {
       'builds the queue the busy stretch builds.</div>';
 
   host.innerHTML = cards + agree + verdict;
+}
+
+/* Counts have only the count route: N arrivals over T time counted. */
+function renderCountRateMLE() {
+  var host = $('rate-mle'), r = IA.countRateMLE(AST.prof);
+  if (!r) { host.innerHTML = '<div class="plot-empty">Load counts per interval.</div>'; return; }
+  var st = aTest(AST.prof), constant = st && st.ok && st.p >= 0.05, uw = unitWord();
+  var nb = AST.prof.breaks ? AST.prof.breaks.length : 0;
+  host.innerHTML =
+    '<div class="plot-wrap"><div style="flex:1 1 300px;min-width:0">' +
+      '<div class="plot-hd">From the counts: the Poisson MLE</div>' +
+      '<div class="sg" style="grid-template-columns:repeat(auto-fit,minmax(104px,1fr))">' +
+        card('<span class="lit">λ̂ = N/T</span>', fmt(r.lam, 5)) +
+        card('Counted <span class="lit">N</span>', String(r.n)) +
+        card('95% interval', fmt(r.lo, 4) + '–' + fmt(r.hi, 4)) +
+      '</div>' +
+      '<div class="plot-cap" style="text-align:left;margin-top:5px"><span class="lit">N</span> = ' + r.n +
+      ' arrivals counted over the <span class="lit">T</span> = ' + fmt(r.T, 5) + ' ' + unitAmount(r.T) +
+      ' of counting' + (nb ? ', the break' + (nb === 1 ? '' : 's') + ' left out' : '') +
+      '. Garwood exact interval.</div>' +
+    '</div></div>' +
+    (constant
+      ? '<div class="note quiet"><strong>The dispersion test in section 3 found no evidence the rate changes,</strong> ' +
+        'and so this single number is a fair description of the whole time counted. It is the ' +
+        'Poisson mean per ' + uw + ', and the counts below send it to tab ① as a Poisson per interval.</div>'
+      : '<div class="note"><strong>The dispersion test in section 3 says the rate is not constant, and so treat ' +
+        'this number as a sanity check and nothing more.</strong> It is the average over intervals whose rates ' +
+        'ran from ' + fmt(st && st.ok ? st.minRate : 0, 4) + ' to ' + fmt(st && st.ok ? st.maxRate : 0, 4) +
+        ' per ' + uw + ', and it describes no particular moment of them. The rate table in section 3 is the answer here.</div>');
 }
 
 /* The gaps as a distribution, next to the exponential that section 4
@@ -16426,9 +17164,12 @@ function drawCounts() {
   }
   /* Only the full-width intervals: a short final stub would show up as a
      spuriously quiet block. */
-  var full = prof.rows.filter(function (r) { return r.width >= prof.width * 0.999; });
+  var full = fullRows(prof);
   if (full.length < 2) {
-    host.innerHTML = '<div class="plot-empty">Too few full intervals. Narrow the counting interval.</div>';
+    host.innerHTML = '<div class="plot-empty">' + (prof.recorded && !prof.width
+      ? 'These intervals differ in width, and so their counts are not draws from one Poisson. ' +
+        'Merge them to one width with the counting interval above.'
+      : 'Too few full intervals. ' + (prof.recorded ? 'Merge fewer of them.' : 'Narrow the counting interval.')) + '</div>';
     note.innerHTML = '';
     return;
   }
@@ -16496,7 +17237,11 @@ function drawCounts() {
   for (i = 0; i < k; i++) v += (counts[i] - mean) * (counts[i] - mean);
   v /= Math.max(1, k - 1);
   var ratio = mean > 0 ? v / mean : NaN;
-  var st = IA.stationarityTest(prof);
+  /* For counts, the test on the full rows alone, which have one width. */
+  var st = prof.recorded
+    ? IA.countDispersionTest({ ok: true, rows: full, n: counts.reduce(function (a, b) { return a + b; }, 0),
+                               counted: full.reduce(function (a, r) { return a + r.width; }, 0) })
+    : IA.stationarityTest(prof);
   note.innerHTML =
     '<div class="hint">A Poisson process puts a Poisson distribution on the count in any fixed ' +
     'window, and so if the rate is constant these bars should sit under those spikes. This is the ' +
@@ -16534,8 +17279,11 @@ function drawCounts() {
             : 'At ' + fmt(ratio, 3) + ' it is, which is what a constant rate looks like.'))
       : '')) +
     ' Bear in mind this histogram has only ' + k + ' observations in it: one per interval, not one ' +
-    'per arrival. Narrow the counting interval to get more of them, and each will rest on fewer ' +
-    'arrivals; widen it for the opposite.' +
+    'per arrival. ' + (prof.recorded
+      ? 'Merging intervals makes fewer of them, each resting on more arrivals; counts cannot be split ' +
+        'into more.'
+      : 'Narrow the counting interval to get more of them, and each will rest on fewer ' +
+        'arrivals; widen it for the opposite.') +
     (st && st.ok
       ? ' The dispersion test of section 3, run on these counts, is this ratio times ' + (k - 1) +
         ': <span class="mono">X² = ' + fmt(st.X2, 4) + '</span> on ' + st.df + ' degrees of freedom, ' +
@@ -16547,8 +17295,8 @@ function drawCounts() {
    with the full ranking, goodness-of-fit, and export apparatus. */
 function sendCountsToFit() {
   var prof = AST.cprof;
-  if (!prof) return;
-  var full = prof.rows.filter(function (r) { return r.width >= prof.width * 0.999; });
+  if (!prof || prof.ok === false) return;
+  var full = fullRows(prof);
   if (full.length < 3) { aGenSay('Too few full intervals to send. Narrow the counting interval first.', true); return; }
   showTab('fit');
   ST.genTruth = null;
@@ -16581,7 +17329,8 @@ function sendCountsToFit() {
 
 function csvRates() {
   var prof = AST.prof;
-  if (!prof) return;
+  if (!prof || prof.ok === false) return;
+  if (prof.recorded) { csvCountRates(prof); return; }
   var rows = [
     ['# Input Analyzer arrival rate table - https://tpavlic.github.io/asu-simulating-stochastic-systems/input_modeling/input_analyzer.html'],
     ['# data source: ' + (AST.src || 'pasted or typed by the user')],
@@ -16607,6 +17356,49 @@ function csvRates() {
   download('input-analyzer-rates.csv', IA.toCsv(rows));
 }
 
+/* The rate table for counts: each row's time counted is its width. */
+function csvCountRates(prof) {
+  var st = aTest(prof), rows = [
+    ['# Input Analyzer arrival rate table - https://tpavlic.github.io/asu-simulating-stochastic-systems/input_modeling/input_analyzer.html'],
+    ['# data source: ' + (AST.src || 'pasted or typed by the user')],
+    ['# arrivals counted: ' + prof.n],
+    ['# time counted: ' + IA.num(prof.counted, 10) + (prof.breaks.length ? ' (breaks left out)' : '')],
+    ['# window: ' + IA.num(prof.t0, 10) + ' to ' + IA.num(prof.t1, 10)],
+    ['# interval width: ' + (prof.merged ? IA.num(prof.width, 10) + ' (recorded intervals merged)' : 'as recorded')],
+    ['# time unit: ' + unitLong()],
+    ['# overall rate: ' + IA.num(prof.overall, 10)],
+    []
+  ];
+  if (st && st.ok) {
+    rows.push(['# Poisson dispersion test, each interval expecting N w/T: X2 = ' + IA.num(st.X2, 8) +
+               ' on ' + st.df + ' df; p = ' + IA.num(st.p, 8)]);
+    rows.push([]);
+  }
+  rows.push(['interval', 'from', 'to', 'arrivals', 'width', 'rate', 'std_error']);
+  prof.rows.forEach(function (r) {
+    rows.push([r.i, IA.num(r.from, 10), IA.num(r.to, 10), r.n, IA.num(r.width, 10), IA.num(r.rate, 10), IA.num(r.se, 10)]);
+  });
+  download('input-analyzer-rates.csv', IA.toCsv(rows));
+}
+/* The counts as the tab holds them, each interval in the tab's unit. */
+function csvCounts() {
+  var iv = AST.cnt;
+  if (!iv || !iv.length) return;
+  var rows = [
+    ['# Input Analyzer counts per interval - https://tpavlic.github.io/asu-simulating-stochastic-systems/input_modeling/input_analyzer.html'],
+    ['# data source: ' + (AST.src || 'pasted or typed by the user')],
+    ['# time unit: ' + (AST.tunit === 'other' ? 'not stated' : unitLong())],
+    []
+  ];
+  rows.push(AST.clock ? ['start', 'end', 'count', 'start_clock', 'end_clock'] : ['start', 'end', 'count']);
+  iv.forEach(function (r) {
+    var row = [IA.num(r.from, 12), IA.num(r.to, 12), r.n];
+    if (AST.clock) row.push(clockText(r.from), clockText(r.to));
+    rows.push(row);
+  });
+  download('input-analyzer-counts.csv', IA.toCsv(rows));
+}
+
 /* The arrivals as the tab holds them: each time in the tab's time unit and
    the gap that ends at it. Durations were added up from an origin at 0
    that is not an arrival, and so their first row is the first duration's
@@ -16621,6 +17413,7 @@ function clockText(v) {
     (Number(xs) < 10 ? '0' : '') + xs;
 }
 function csvArrivals() {
+  if (AST.mode === 'counts') { csvCounts(); return; }
   var t = AST.times;
   if (!t || !t.length) return;
   var fromGaps = !!(AST.flags && AST.flags.fromGaps), skip = fromGaps ? 1 : 0;
@@ -19157,7 +19950,13 @@ document.addEventListener('DOMContentLoaded', function () {
       buildArrivalClockOptions();
       AST.unit = d.unit;
       AST.tunitNext = d.tunit || null;
-      A_LOADER.loadText(d.v.join('\n'), d.name, 'built-in sample "' + d.name + '"');
+      if (d.mode === 'counts') {
+        AST.cform = d.cform; AST.cformAuto = false;
+        AST.cWidth = d.cWidth || null; AST.cStart = d.cStart || '';
+        AST.cScol = d.cScol === undefined ? -1 : d.cScol; AST.cEcol = d.cEcol === undefined ? -1 : d.cEcol;
+      }
+      A_LOADER.loadText(d.v.join('\n'), d.name, 'built-in sample "' + d.name + '"',
+                        d.col === undefined ? undefined : { col: d.col });
     });
   }
   /* Changing the mode reinterprets what is already in the box rather than
@@ -19193,13 +19992,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var old = AST.tunit;
     AST.tunit = this.value;
     AST.tunitChosen = true;
-    if (baseUnit() !== 'other' && old !== 'other' && AST.rawTimes) {
+    if (baseUnit() !== 'other' && old !== 'other' && (AST.rawTimes || AST.cntRaw)) {
       var r = A_PER_MINUTE[AST.tunit] / A_PER_MINUTE[old];
-      if (AST.prof) AST.widths.rate.custom = AST.prof.width * r;
-      if (AST.cprof) AST.widths.count.custom = AST.cprof.width * r;
-      scaleTimes();
-      var t = AST.times;
-      AST.ladderSpan = t.length > 1 ? t[t.length - 1] - t[0] : null;
+      if (AST.prof && AST.prof.ok !== false) AST.widths.rate.custom = (AST.prof.width || 0) * r;
+      if (AST.cprof && AST.cprof.ok !== false) AST.widths.count.custom = (AST.cprof.width || 0) * r;
+      if (AST.rawTimes) scaleTimes(); else scaleCounts();
+      AST.ladderSpan = AST.mode === 'counts' ? 'c' + aSpan() : (aSpan() || null);
     }
     renderArrivals();
   });
@@ -19210,6 +20008,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (AST.srcUnit === 'other') { AST.tunit = 'other'; AST.tunitChosen = false; }
     else if (!AST.tunitChosen || AST.tunit === 'other') AST.tunit = AST.srcUnit;
     if (AST.rawTimes) scaleTimes();
+    if (AST.cntRaw) {
+      scaleCounts();
+      $('a-cnt-wunit').textContent = AST.srcUnit === 'other' ? 'time units' : A_TUNITS[AST.srcUnit].many;
+    }
     syncUnitControl();
     renderArrivals();
   });
@@ -19217,12 +20019,24 @@ document.addEventListener('DOMContentLoaded', function () {
     AST.mode = this.value;
     AST.truth = null; aGenSay('');
     AST.unit = null;
+    AST.ladderSpan = null;
+    $('a-mode-note').textContent = '';
+    if (AST.mode === 'counts') AST.cformAuto = true;
     buildArrivalClockOptions();
-    A_LOADER.useColumn(AST.col, this.value === 'gaps'
-      ? 'Read as interarrival durations' : 'Read as arrival times');
+    A_LOADER.useColumn(AST.col, this.value === 'gaps' ? 'Read as interarrival durations'
+      : this.value === 'counts' ? 'Read as counts per interval' : 'Read as arrival times');
   });
-  Object.keys(A_WIDTH_IDS).forEach(function (which) {
-    var id = A_WIDTH_IDS[which];
+  /* How each count's interval is set. */
+  $('a-cnt-form').addEventListener('change', function () { AST.cform = this.value; A_LOADER.useColumn(AST.col, null); });
+  $('a-cnt-w').addEventListener('change', function () {
+    var v = Number(this.value);
+    AST.cWidth = v > 0 ? v : null;
+    A_LOADER.useColumn(AST.col, null);
+  });
+  $('a-cnt-t0').addEventListener('change', function () { AST.cStart = this.value.trim(); A_LOADER.useColumn(AST.col, null); });
+  $('a-cnt-scol').addEventListener('change', function () { AST.cScol = Number(this.value); A_LOADER.useColumn(AST.col, null); });
+  $('a-cnt-ecol').addEventListener('change', function () { AST.cEcol = Number(this.value); A_LOADER.useColumn(AST.col, null); });
+  Object.keys(A_WIDTH_IDS).forEach(function (which) { A_WIDTH_IDS[which].forEach(function (id) {
     $(id).addEventListener('input', function () {
       AST.widths[which].idx = Number(this.value);
       AST.widths[which].custom = null;     /* dragging returns control to the ladder */
@@ -19235,9 +20049,34 @@ document.addEventListener('DOMContentLoaded', function () {
        counting interval only sets how many counts the histogram holds, and
        so its cap guards against a mistyped width and nothing else. */
     $(id + '-val').addEventListener('change', function () {
-      var span = AST.times.length > 1 ? AST.times[AST.times.length - 1] - AST.times[0] : 0;
+      var span = aSpan();
       var v = Number(this.value);
       if (!(v > 0) || !(span > 0)) { AST.widths[which].custom = null; renderArrivals(); return; }
+      /* Counts merge into wider intervals and never split: a width finer
+         than recorded, or one whose grid would cut a recorded interval in
+         two, is refused and the width stays where it was. */
+      if (AST.mode === 'counts') {
+        var pr = IA.countProfile(AST.cnt, v);
+        if (!pr.ok) {
+          aWidthSay(which, pr.msg === 'finer'
+            ? 'Counts can be merged into wider intervals but not split into finer ones, because nothing ' +
+              'records when inside an interval each arrival came. The narrowest is ' + IA.num(pr.minWidth, 6) + '.'
+            : 'A width of ' + IA.num(v, 6) + ' would cut the interval from ' + fmtTime(pr.interval.from) +
+              ' to ' + fmtTime(pr.interval.to) + ' in two, and its count cannot be divided. Pick a width ' +
+              'whose intervals line up with yours.');
+          renderArrivals();
+          return;
+        }
+        if (v >= span || pr.k < 2) {
+          aWidthSay(which, 'A width at or above the whole window leaves nothing to compare.');
+          renderArrivals();
+          return;
+        }
+        aWidthSay(which, '');
+        AST.widths[which].custom = v;
+        renderArrivals();
+        return;
+      }
       var MAX_INTERVALS = which === 'rate' ? 500 : 100000;
       if (span / v > MAX_INTERVALS) {
         v = span / MAX_INTERVALS;
@@ -19254,7 +20093,7 @@ document.addEventListener('DOMContentLoaded', function () {
       this.value = IA.num(v, 8);   /* show what was actually used */
       renderArrivals();
     });
-  });
+  }); });
   $('a-send').addEventListener('click', sendGapsToFit);
   $('a-send-counts').addEventListener('click', sendCountsToFit);
   $('a-csv').addEventListener('click', csvRates);
