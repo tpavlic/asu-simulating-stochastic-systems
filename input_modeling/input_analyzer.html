@@ -16642,7 +16642,7 @@ function drawCumulative() {
   var yLo = -RUG_FRAC * yTop;
   /* The extra bottom margin is for the rug's own caption, which sits
      between the frame and the time labels rather than on top of them. */
-  var P = Plot(440, 332, { l: 52, r: 12, t: 12, b: 58 }).domain(t0, t1, yLo, yTop);
+  var P = Plot(420, 290, { l: 56, r: 12, t: 12, b: 58 }).domain(t0, t1, yLo, yTop);
   var xt = tickPair(t0, t1, 6), yt = tickPair(0, cEnd, 5);
   P.frame().axes(xt.ticks, yt.ticks, AST.clock ? fmtTime : xt.fmt, yt.fmt, 27);
 
@@ -16688,7 +16688,7 @@ function drawCumulative() {
 function drawCumulativeCounts() {
   var iv = AST.cnt, base = IA.countProfile(iv, 0), lam = base.overall, i;
   var t0 = base.t0, t1 = base.t1, N = base.n, yTop = Math.max(1, N) * 1.03;
-  var P = Plot(440, 300, { l: 52, r: 12, t: 12, b: 46 }).domain(t0, t1, 0, yTop);
+  var P = Plot(420, 290, { l: 56, r: 12, t: 12, b: 46 }).domain(t0, t1, 0, yTop);
   var xt = tickPair(t0, t1, 6), yt = tickPair(0, Math.max(1, N), 5);
   P.frame().axes(xt.ticks, yt.ticks, AST.clock ? fmtTime : xt.fmt, yt.fmt);
   for (i = 0; i < base.breaks.length; i++) {
@@ -16731,6 +16731,8 @@ function drawRate() {
   var tf = unitFactor();
   if (AST.truth && AST.truth.max) ymax = Math.max(ymax, AST.truth.max / tf);
   if (!(ymax > 0)) ymax = 1;
+  /* Every plot on this tab shares this 420 x 290 frame, and so any two of
+     them sit side by side in a report at one height. */
   var P = Plot(420, 290, { l: 56, r: 12, t: 12, b: 46 })
     .domain(prof.t0, prof.t1, 0, ymax * 1.1);
   var xt = tickPair(prof.t0, prof.t1, 5), yt = tickPair(0, ymax * 1.1, 5);
@@ -17084,7 +17086,7 @@ function drawGapsHist() {
   if (!(ymax > 0)) ymax = 1;
   var yhi = ymax * 1.12;
 
-  var P = Plot(440, 320, { l: 44, r: 60, t: 12, b: 46 }).domain(lo, xhi, 0, yhi);
+  var P = Plot(420, 290, { l: 44, r: 60, t: 12, b: 46 }).domain(lo, xhi, 0, yhi);
   var xt = tickPair(lo, xhi, 6), yt = niceCountTicks(yhi, 5);
   P.frame().axes(xt.ticks, yt, xt.fmt, function (t) { return String(Math.round(t)); });
   for (i = 0; i < bins.k; i++) {
@@ -17137,7 +17139,7 @@ function drawGapsCDF() {
     curve.push([v, -Math.expm1(-r.lamGap * v)]);
   }
 
-  var P = Plot(400, 300, { l: 52, r: 14, t: 12, b: 46 }).domain(lo, hi, 0, 1.02);
+  var P = Plot(420, 290, { l: 56, r: 12, t: 12, b: 46 }).domain(lo, hi, 0, 1.02);
   var xt = tickPair(lo, hi, 5), yt = tickPair(0, 1, 5);
   P.frame().axes(xt.ticks, yt.ticks, xt.fmt, yt.fmt);
   P.line(step, 'var(--obs)', 1.6);
@@ -17209,7 +17211,7 @@ function drawCounts() {
   if (!(ymax > 0)) ymax = 1;
   var yhi = ymax * 1.14;
 
-  var P = Plot(430, 310, { l: 42, r: 60, t: 12, b: 46 })
+  var P = Plot(420, 290, { l: 42, r: 60, t: 12, b: 46 })
     .domain(-0.7, top + 0.7, 0, yhi);
   var xt = { ticks: [], fmt: function (v) { return String(Math.round(v)); } };
   var stepx = Math.max(1, Math.ceil((top + 1) / 10));
